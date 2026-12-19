@@ -3,3 +3,8 @@ out.log
 images/
 .DS_Store
 tmp.png
+
+.build/
+.swiftpm/
+live-earth-preview.jpg
+live-earth-preview.png

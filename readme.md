@@ -1,24 +1,122 @@
-# live-earth-desktop
+# Live Earth Desktop
 
-**UPDATE: GOES-East now supported instead of Himawari.** Use https://github.com/jakiestfu/himawari.js for Himawari images instead of this. Something has changed about where the Himawari images are saved, and I don't want to spend time tracking it down when there's a perfectly great package already. You can use his script via `launchctl` the same way you can this one in order to get continually-updated images for your desktop. GOES-East is still supported in this package.
+A small Swift command-line tool that sets your Mac wallpaper to satellite imagery. Choose **GOES-East** for the Americas, **GOES-West** for the Pacific, **GOES West Coast** for regional weather, or **Sentinel-2** for a closer view of San Francisco Bay or the Monterey Peninsula. All five presets have enough source detail for a 5120 × 2880 Studio Display XDR.
 
-There's a satellite called Himawari-8 which is geostationary over approximately Papua New Guinea. The very excellent people who run this satellite have set up a [live stream](http://himawari8.nict.go.jp/) of the ultra-high-res images that it takes. They are gorgeous.
+![GOES-East wallpaper rendered by Live Earth Desktop](goes-east-preview.jpg)
 
-Similarly, there's another satellite called GOES-East. It's above South America at the equator, and its photos are just as amazing as the Himawari ones. Because the NOAA is excellent people too, they also have [live images available](https://www.star.nesdis.noaa.gov/GOES/GOES16_FullDisk.php).
+GeoColor imagery by CIRA/NOAA. [GOES-East](https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G19) and [GOES-West](https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G18) combine daylight imagery with infrared observations at night. City lights come from a static reference layer. Publication can lag capture by several minutes.
 
-Inspired by [someone awesome on Reddit](https://www.reddit.com/r/programming/comments/441do9/i_made_a_windows_powershell_script_that_puts_a/), and based on a script by [celoyd](https://github.com/celoyd), I built a script that downloads the latest photo. With a `plist` file for `launchd` on OS X, I can run this script every ten minutes and always have the latest image on my machine. And then by setting my OS X desktop to a slideshow of the images inside a folder, the latest Himawari-8 or GOES-East photo is always set as my desktop image.
+## Try it
 
-![](himawari-example.png)
-![](goes-example.png)
+Requires macOS 13 or later and a Swift 6 toolchain to build. Run these commands from the repository in your normal macOS login session. No third-party packages are required.
 
-## Instructions
+Preview the Pacific view without changing your wallpaper or installing anything.
 
-1. Clone this repo
-2. `pip install Pillow requests pytz tzlocal`
-1. Pick whether you want images of Australia and Southeast Asia (Himawari) or the Americas (GOES-East).
-3. Change the paths set in `tmp` and `out` and `os.system("rm ...")` in `himawari.py` or `goes-east.py` and those in `himawari.plist` or `goes-east.plist` to paths inside this directory.
-4. Try the Python script by running `python himawari.py` or `python goes-east.py` just to make sure everything's kosher. It should download an image.
-5. `ln -s <this-dir>/himawari.plist /Users/<you>/Library/LaunchAgents/` or `ln -s <this-dir>/goes-east.plist /Users/<you>/Library/LaunchAgents/`
-6. `launchctl load -w /Users/<you>/Library/LaunchAgents/himawari.plist` or `launchctl /Users/<you>/Library/LaunchAgents/goes-east.plist` to start it running every 10 minutes
-7. Go to OS X Preferences > Desktop and Screen Saver and set your desktop to rotate through the images contained in the `images` directory that you're writing these images to (whatever directory you made `out` point to).
-8. Enjoy!
+```sh
+swift run -c release live-earth preview --source goes-west
+```
+
+This writes or replaces `live-earth-preview.jpg` using the main display's proportions and a minimum long edge of 5120 pixels. To preview at a specific size without the menu bar inset, use `--size 5120x2880 --output pacific.jpg`. The West Coast crop has fixed dimensions.
+
+## West Coast at native resolution
+
+```sh
+swift run -c release live-earth preview --source goes-west-coast
+swift run -c release live-earth update --source goes-west-coast
+swift run -c release live-earth install --source goes-west-coast
+```
+
+The preview writes `live-earth-preview.png`. Use `update` for a one-time wallpaper change or `install` to refresh every ten minutes.
+
+This preset takes a **6,804 × 4,419** crop starting at pixel (9,580, 1,694) from the upper left of NOAA's [21,696 × 21,696 GOES-West GeoColor JPEG](https://cdn.star.nesdis.noaa.gov/GOES18/ABI/FD/GEOCOLOR/21696x21696.jpg). The view is centered slightly southwest of San Francisco to keep Earth in all four corners. Downloads can exceed 50 MB per frame.
+
+The tool saves the decoded pixels directly as a lossless PNG without resizing, padding, or JPEG recompression. All screens share that file. macOS scales it to fill each screen and may clip the edges on displays with a different aspect ratio. Omit `--size` and use a `.png` filename for custom output.
+
+## Sentinel-2
+
+### San Francisco
+
+![San Francisco, the Golden Gate and Oakland on December 14, 2026](sentinel-preview.jpg)
+
+Contains modified Copernicus Sentinel data 2026. The example uses the December 14 Sentinel-2B acquisition from [Element 84's public archive on AWS](https://registry.opendata.aws/sentinel-2-l2a-cogs/).
+
+```sh
+swift run -c release live-earth preview --source sentinel --output sf.jpg
+swift run -c release live-earth update --source sentinel
+swift run -c release live-earth install --source sentinel
+```
+
+### Pacific Grove and Monterey
+
+![Pacific Grove, Monterey and Carmel Bay on December 14, 2026](sentinel-monterey-preview.jpg)
+
+Contains modified Copernicus Sentinel data 2026. This view joins tiles `10SEF` and `10SFF` from the same satellite pass, with the Monterey Peninsula near the center.
+
+```sh
+swift run -c release live-earth preview --source sentinel-monterey --size 5120x2880 --output monterey.jpg
+swift run -c release live-earth update --source sentinel-monterey
+swift run -c release live-earth install --source sentinel-monterey
+```
+
+### How the views update
+
+For either preset, `preview` saves an image and prints the capture time in UTC, `update` changes the wallpaper once, and `install` enables automatic updates. No account or API key is needed.
+
+Each view starts with a 51.2 km square at 10 meters per pixel, providing 5120 × 5120 native pixels. A landscape Studio Display XDR shows 51.2 × 28.8 km. The tool checks Earth Search every six hours. Actual passes are typically several days apart, and fog can keep the same view on screen longer.
+
+The tool checks the latest catalog results, newest first, requesting 12 scenes for San Francisco (tile `10SEG`) or 24 for Monterey (two tiles per pass). It rejects incomplete scenes and uses the [Sentinel-2 classification mask](https://sentiwiki.copernicus.eu/web/s2-processing) to skip scenes with more than 90% cloud cover across the full 51.2 km square. Cirrus counts toward the limit. Cloud shadows do not. If no newer scene qualifies, the previous wallpaper stays in place. Only the required sections of the cloud mask and true-color image are downloaded.
+
+## Install
+
+To start automatic updates with the Americas view, run
+
+```sh
+swift run -c release live-earth install
+```
+
+To switch to the Pacific or update the installed binary after changing the code, repeat the install command with your desired source.
+
+```sh
+swift run -c release live-earth install --source goes-west
+```
+
+Installation registers a per-user LaunchAgent with macOS. It runs the updater immediately, at login, and every ten minutes for GOES or at midnight, 6 am, noon and 6 pm local time for Sentinel-2. If the Mac sleeps through a scheduled check, macOS runs it once on wake.
+
+Each run sets the wallpaper on the visible desktop of each connected display and exits. Live Earth leaves Spaces to macOS. Switching desktops or plugging in a display does not trigger an update. The installed copy runs independently of this checkout.
+
+To change the wallpaper just once without changing the schedule, run
+
+```sh
+swift run -c release live-earth update --source goes-east
+```
+
+The default for each command is `goes-east`. A one-time update applies to the visible desktops. An installed agent will return to its configured source at the next scheduled update.
+
+## Uninstall
+
+```sh
+swift run -c release live-earth uninstall
+```
+
+This stops the agent and removes its plist and installed executable. The last wallpaper and local images remain available. To restore an earlier wallpaper, choose it in System Settings.
+
+## How it works
+
+- The two full-globe presets downsample NOAA's 10,848 × 10,848 GeoColor JPEG for the display. This version places a small timestamp in the black margin and leaves the entire globe visible. Conditional requests avoid downloading the same frame twice. New frames can be 10–20 MB each, so continuous use can consume several GB per day.
+- ImageIO and Core Graphics fit the globe into a black canvas for each distinct screen layout, accounting for the top menu bar and display cutout. A failed download or invalid image leaves the desktop unchanged.
+- Each automatic render preserves the display aspect ratio and menu bar proportions. The West Coast preset always uses its native crop.
+- Settings and images live in `~/Library/Application Support/LiveEarth/`. The tool retains the current and previous renders after a successful refresh. Look in `errors.log` there if the wallpaper stops updating.
+- The agent is `~/Library/LaunchAgents/com.live-earth-desktop.update.plist`. Check its status with `launchctl print "gui/$(id -u)/com.live-earth-desktop.update"`.
+
+## Development
+
+```sh
+swift test
+LIVE_EARTH_NETWORK_TESTS=1 swift test
+```
+
+The second command also downloads live NOAA and Sentinel-2 imagery, compares the West Coast crop with source pixels, and checks that unchanged images are reused. Tests use temporary directories and stand-ins for launchctl and wallpaper changes.
+
+## Earlier versions
+
+The [legacy folder](legacy/) preserves the original Python scripts, screenshots, and setup notes for reference. The old scripts contain machine-specific paths and can delete files from the configured image folder. Disable any old GOES or Himawari LaunchAgent before switching. The Swift tool does not modify old jobs or require a wallpaper slideshow. Himawari and time-lapse downloads remain outside the Swift version.

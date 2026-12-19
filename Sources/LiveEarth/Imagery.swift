@@ -1,0 +1,99 @@
+import Foundation
+
+struct LiveEarthError: Error, CustomStringConvertible {
+  let description: String
+  init(_ description: String) { self.description = description }
+}
+
+enum Source: String {
+  case east = "goes-east"
+  case west = "goes-west"
+  case westCoast = "goes-west-coast"
+  case sentinel
+  case monterey = "sentinel-monterey"
+
+  var sentinelRegion: Sentinel.Region? {
+    switch self {
+    case .sentinel: .sanFrancisco
+    case .monterey: .monterey
+    case .east, .west, .westCoast: nil
+    }
+  }
+
+  var cadence: String { sentinelRegion != nil ? "every six hours" : "every ten minutes" }
+
+  // Top-left pixel coordinates on the 21696px ABI grid. The 2.25× view is
+  // shifted southwest from San Francisco to keep the NE corner on Earth.
+  var crop: CGRect? {
+    self == .westCoast ? CGRect(x: 9580, y: 1694, width: 6804, height: 4419) : nil
+  }
+
+  var outputExtension: String { crop == nil ? "jpg" : "png" }
+
+  func fixedLayout() throws -> Layout? {
+    guard let crop else { return nil }
+    return try Layout(width: Int(crop.width), height: Int(crop.height))
+  }
+
+  var url: URL {
+    if let sentinelRegion { return sentinelRegion.catalog }
+    let satellite = self == .east ? "GOES19" : "GOES18"
+    // The 5424px version overlays a caption on the southern edge of the globe.
+    let side = self == .westCoast ? 21696 : 10848
+    return URL(
+      string: "https://cdn.star.nesdis.noaa.gov/\(satellite)/ABI/FD/GEOCOLOR/\(side)x\(side).jpg")!
+  }
+}
+
+struct Validators: Codable {
+  let etag: String?
+  let lastModified: String?
+  var captured: String? = nil
+}
+
+struct Frame {
+  let data: Data
+  let validators: Validators
+}
+
+struct Imagery {
+  let session: URLSession
+
+  init(session: URLSession = URLSession(configuration: .ephemeral)) {
+    self.session = session
+  }
+
+  func request(for source: Source, matching previous: Validators?) -> URLRequest {
+    var request = URLRequest(
+      url: source.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45)
+    if let etag = previous?.etag {
+      request.setValue(etag, forHTTPHeaderField: "If-None-Match")
+    } else if let date = previous?.lastModified {
+      request.setValue(date, forHTTPHeaderField: "If-Modified-Since")
+    }
+    return request
+  }
+
+  // A nil frame means the previously rendered wallpapers are still current.
+  func fetch(_ source: Source, matching previous: Validators? = nil) async throws -> Frame? {
+    if let region = source.sentinelRegion {
+      return try await Sentinel.fetch(region, session: session, previous: previous)
+    }
+    let (data, response) = try await session.data(for: request(for: source, matching: previous))
+    guard let http = response as? HTTPURLResponse else {
+      throw LiveEarthError("Expected an HTTP response from NOAA.")
+    }
+    if http.statusCode == 304, previous != nil { return nil }
+    guard http.statusCode == 200, http.mimeType == "image/jpeg" else {
+      throw LiveEarthError(
+        "Expected a JPEG from NOAA. Received HTTP \(http.statusCode), \(http.mimeType ?? "unknown type")."
+      )
+    }
+    return Frame(
+      data: data,
+      validators: Validators(
+        etag: http.value(forHTTPHeaderField: "ETag"),
+        lastModified: http.value(forHTTPHeaderField: "Last-Modified")
+      ))
+  }
+}

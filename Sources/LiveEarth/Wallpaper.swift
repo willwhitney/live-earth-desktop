@@ -11,17 +11,20 @@ struct Wallpaper {
     let layouts: Set<String>
   }
 
-  private func file(_ generation: UUID, _ layout: Layout) -> URL {
-    directory.appendingPathComponent("\(generation.uuidString)-\(layout.key).jpg")
-  }
-
   // Only record validators once every display has a usable wallpaper.
   @MainActor
   func update(
-    source: Source, layouts: [Layout],
+    source: Source, layouts displays: [Layout],
     fetch: (Validators?) async throws -> Frame?,
     apply: (Int, URL) throws -> Void
   ) async throws {
+    func file(_ generation: UUID, _ layout: Layout) -> URL {
+      directory.appendingPathComponent(
+        "\(generation.uuidString)-\(layout.key).\(source.outputExtension)")
+    }
+    // A native crop is shared by every connected screen, regardless of display scale.
+    let fixed = try source.fixedLayout()
+    let layouts = displays.map { fixed ?? $0 }
     guard let side = layouts.map({ Int($0.globeRect.width) }).max() else {
       throw LiveEarthError("No displays available in this login session.")
     }
@@ -83,7 +86,9 @@ struct Wallpaper {
     try JSONEncoder().encode(state).write(to: stateFile, options: .atomic)
     // Retain the previous generation and never prune files outside our naming scheme.
     for url in (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {
-      guard url.lastPathComponent.wholeMatch(of: /[A-F0-9-]{36}-[0-9]+x[0-9]+-[0-9]+\.jpg/) != nil,
+      guard
+        url.lastPathComponent.wholeMatch(of: /[A-F0-9-]{36}-[0-9]+x[0-9]+-[0-9]+\.(?:jpg|png)/)
+          != nil,
         let id = UUID(uuidString: String(url.lastPathComponent.prefix(36))),
         id != generation, id != previous?.generation
       else { continue }

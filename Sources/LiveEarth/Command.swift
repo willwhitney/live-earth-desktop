@@ -7,13 +7,15 @@ struct Command {
 
   static let usage = """
     Usage
-      live-earth preview [--source goes-east|goes-west|sentinel] [--size WIDTHxHEIGHT] [--output FILE]
-      live-earth update [--source goes-east|goes-west|sentinel]
-      live-earth install [--source goes-east|goes-west|sentinel]
+      live-earth preview [--source SOURCE] [--size WIDTHxHEIGHT] [--output FILE]
+      live-earth update [--source SOURCE]
+      live-earth install [--source SOURCE]
       live-earth uninstall
 
-    Defaults to goes-east. Preview writes live-earth-preview.jpg at the main display's
-    size. An explicit pixel size gives a full frame without a menu bar inset.
+    Sources: goes-east (default), goes-west, goes-west-coast, sentinel
+    goes-west-coast saves a fixed 6804x4419 crop as live-earth-preview.png.
+    Other sources write live-earth-preview.jpg at the main display's size.
+    An explicit pixel size gives a full frame without a menu bar inset.
     Update sets the wallpaper on connected displays. Install runs update at login,
     immediately on installation and every ten minutes for GOES. Sentinel-2 checks for
     clear San Francisco imagery every six hours. Uninstall leaves the last wallpaper.
@@ -40,7 +42,7 @@ struct Command {
       switch option {
       case "--source" where [.preview, .install, .update].contains(action):
         guard let source = Source(rawValue: value) else {
-          throw LiveEarthError("Choose goes-east, goes-west or sentinel.")
+          throw LiveEarthError("Choose goes-east, goes-west, goes-west-coast or sentinel.")
         }
         self.source = source
       case "--size" where action == .preview:
@@ -51,11 +53,26 @@ struct Command {
         layout = try Layout(width: width, height: height)
       case "--output" where action == .preview:
         output = URL(fileURLWithPath: value)
-        guard ["jpg", "jpeg"].contains(output.pathExtension.lowercased()) else {
-          throw LiveEarthError("Preview output must end in .jpg or .jpeg.")
-        }
       default:
         throw LiveEarthError("Unexpected option \(option).\n\(Self.usage)")
+      }
+    }
+    if action == .preview {
+      if let fixed = try source.fixedLayout() {
+        guard layout == nil || layout == fixed else {
+          throw LiveEarthError(
+            "goes-west-coast is a fixed \(fixed.width)x\(fixed.height) crop. Omit --size.")
+        }
+        layout = fixed
+      }
+      if !seen.contains("--output") {
+        output = URL(fileURLWithPath: "live-earth-preview.\(source.outputExtension)")
+      }
+      let ext = output.pathExtension.lowercased()
+      guard ext == source.outputExtension || (source.outputExtension == "jpg" && ext == "jpeg")
+      else {
+        throw LiveEarthError(
+          "Use a .\(source.outputExtension) file for \(source.rawValue) previews.")
       }
     }
   }

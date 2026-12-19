@@ -8,16 +8,31 @@ struct LiveEarthError: Error, CustomStringConvertible {
 enum Source: String {
   case east = "goes-east"
   case west = "goes-west"
+  case westCoast = "goes-west-coast"
   case sentinel
 
   var cadence: String { self == .sentinel ? "every six hours" : "every ten minutes" }
+
+  // Top-left pixel coordinates on the 21696px ABI grid. The 2.25× view is
+  // shifted southwest from San Francisco to keep the NE corner on Earth.
+  var crop: CGRect? {
+    self == .westCoast ? CGRect(x: 9580, y: 1694, width: 6804, height: 4419) : nil
+  }
+
+  var outputExtension: String { crop == nil ? "jpg" : "png" }
+
+  func fixedLayout() throws -> Layout? {
+    guard let crop else { return nil }
+    return try Layout(width: Int(crop.width), height: Int(crop.height))
+  }
 
   var url: URL {
     if self == .sentinel { return Sentinel.catalog }
     let satellite = self == .east ? "GOES19" : "GOES18"
     // The 5424px version overlays a caption on the southern edge of the globe.
+    let side = self == .westCoast ? 21696 : 10848
     return URL(
-      string: "https://cdn.star.nesdis.noaa.gov/\(satellite)/ABI/FD/GEOCOLOR/10848x10848.jpg")!
+      string: "https://cdn.star.nesdis.noaa.gov/\(satellite)/ABI/FD/GEOCOLOR/\(side)x\(side).jpg")!
   }
 }
 

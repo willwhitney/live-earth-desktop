@@ -40,13 +40,14 @@ struct Layout: Hashable {
 struct Renderer {
   static let cacheVersion = 3
   let image: CGImage
-  let fillsScreen: Bool
+  private enum Framing { case globe, fill, nativeCrop }
+  private let framing: Framing
 
   init(frame: Frame, source: Source, maximumSide: Int) throws {
     if source == .sentinel {
       try self.init(rgb: frame.data, width: SentinelRaster.Band.visual.width)
     } else {
-      try self.init(jpeg: frame.data, maximumSide: maximumSide)
+      try self.init(jpeg: frame.data, maximumSide: maximumSide, crop: source.crop)
     }
   }
 
@@ -60,10 +61,10 @@ struct Renderer {
         intent: .defaultIntent)
     else { throw LiveEarthError("Invalid Sentinel-2 true-color image.") }
     self.image = image
-    fillsScreen = true
+    framing = .fill
   }
 
-  init(jpeg: Data, maximumSide: Int) throws {
+  init(jpeg: Data, maximumSide: Int, crop: CGRect? = nil) throws {
     guard jpeg.starts(with: [0xff, 0xd8]), jpeg.suffix(2) == Data([0xff, 0xd9]),
       let source = CGImageSourceCreateWithData(jpeg as CFData, nil),
       CGImageSourceGetStatus(source) == .statusComplete,
@@ -73,6 +74,18 @@ struct Renderer {
       width == height, width <= 21696
     else {
       throw LiveEarthError("Expected a complete square JPEG of Earth.")
+    }
+    if let crop {
+      // Leave decoding lazy and crop the original pixel grid before any thumbnailing.
+      let options = [kCGImageSourceShouldCache: false] as CFDictionary
+      guard width == 21696, let disk = CGImageSourceCreateImageAtIndex(source, 0, options),
+        let region = disk.cropping(to: crop), region.width == Int(crop.width),
+        region.height == Int(crop.height),
+        CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
+      else { throw LiveEarthError("Expected the full 21696x21696 GOES-West image for this crop.") }
+      image = region
+      framing = .nativeCrop
+      return
     }
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -85,10 +98,13 @@ struct Renderer {
       throw LiveEarthError("Failed to decode the satellite image.")
     }
     self.image = image
-    fillsScreen = false
+    framing = .globe
   }
 
   func render(_ layout: Layout) throws -> Data {
+    if framing == .nativeCrop {
+      return try encode(image, as: .png)
+    }
     guard
       let context = CGContext(
         data: nil, width: layout.width, height: layout.height,
@@ -101,7 +117,7 @@ struct Renderer {
     context.setFillColor(gray: 0, alpha: 1)
     context.fill(CGRect(x: 0, y: 0, width: layout.width, height: layout.height))
     context.interpolationQuality = .high
-    if fillsScreen {
+    if framing == .fill {
       let side = max(layout.width, layout.height)
       context.draw(
         image,
@@ -112,15 +128,22 @@ struct Renderer {
       context.draw(image, in: layout.globeRect)
     }
 
-    let data = NSMutableData()
-    guard let image = context.makeImage(),
-      let destination = CGImageDestinationCreateWithData(
-        data, UTType.jpeg.identifier as CFString, 1, nil)
-    else {
-      throw LiveEarthError("Could not create a JPEG.")
+    guard let bitmap = context.makeImage() else {
+      throw LiveEarthError("Could not render wallpaper.")
     }
-    CGImageDestinationAddImage(
-      destination, image, [kCGImageDestinationLossyCompressionQuality: 0.95] as CFDictionary)
+    return try encode(bitmap, as: .jpeg)
+  }
+
+  private func encode(_ image: CGImage, as type: UTType) throws -> Data {
+    let data = NSMutableData()
+    guard
+      let destination = CGImageDestinationCreateWithData(
+        data, type.identifier as CFString, 1, nil)
+    else {
+      throw LiveEarthError("Could not create a wallpaper image.")
+    }
+    let quality = [kCGImageDestinationLossyCompressionQuality: 0.95] as CFDictionary
+    CGImageDestinationAddImage(destination, image, type == .jpeg ? quality : nil)
     guard CGImageDestinationFinalize(destination) else {
       throw LiveEarthError("Could not encode the wallpaper.")
     }

@@ -60,6 +60,24 @@ private func jpeg(width: Int = 64, height: Int = 64, footer: Int = 0) throws -> 
   #expect(west.value(forHTTPHeaderField: "If-Modified-Since") == "yesterday")
 }
 
+@Test func westCoastPreset() throws {
+  let command = try Command(["preview", "--source", "goes-west-coast"])
+  #expect(command.source == .westCoast)
+  #expect(command.source.url.path == "/GOES18/ABI/FD/GEOCOLOR/21696x21696.jpg")
+  #expect(command.output.lastPathComponent == "live-earth-preview.png")
+  #expect(command.layout == (try Layout(width: 6804, height: 4419)))
+  #expect(throws: LiveEarthError.self) {
+    try Command(["preview", "--size", "3024x1964", "--source", "goes-west-coast"])
+  }
+  #expect(throws: LiveEarthError.self) {
+    try Command(["preview", "--output", "coast.jpg", "--source", "goes-west-coast"])
+  }
+  let small = Frame(data: try jpeg(), validators: Validators(etag: nil, lastModified: nil))
+  #expect(throws: LiveEarthError.self) {
+    try Renderer(frame: small, source: .westCoast, maximumSide: 64)
+  }
+}
+
 @Test func framingAndDecoding() throws {
   let wide = try Layout(width: 160, height: 100, top: 10)
   let portrait = try Layout(width: 90, height: 160, top: 10)
@@ -210,6 +228,44 @@ private func jpeg(width: Int = 64, height: Int = 64, footer: Int = 0) throws -> 
   #expect(!FileManager.default.fileExists(atPath: agent.plist.path))
   #expect(!FileManager.default.fileExists(atPath: agent.executable.path))
   #expect(FileManager.default.fileExists(atPath: source.path))
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["LIVE_EARTH_NETWORK_TESTS"] == "1"))
+@MainActor func liveWestCoastCrop() async throws {
+  let root = try temporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let frame = try #require(try await Imagery().fetch(.westCoast))
+  let layouts = [try Layout(width: 3024, height: 1964), try Layout(width: 1080, height: 1920)]
+  var files: [URL] = []
+  try await Wallpaper(directory: root).update(
+    source: .westCoast, layouts: layouts, fetch: { _ in frame }
+  ) { _, url in files.append(url) }
+  try #require(files.count == 2)
+  #expect(files[0] == files[1])
+  #expect(files[0].pathExtension == "png")
+
+  let original = try #require(CGImageSourceCreateWithData(frame.data as CFData, nil))
+  let saved = try #require(CGImageSourceCreateWithURL(files[0] as CFURL, nil))
+  #expect(CGImageSourceGetType(saved) == UTType.png.identifier as CFString)
+  let disk = try #require(CGImageSourceCreateImageAtIndex(original, 0, nil))
+  let crop = try #require(CGImageSourceCreateImageAtIndex(saved, 0, nil))
+  #expect(crop.width == 6804)
+  #expect(crop.height == 4419)
+
+  func sample(_ image: CGImage, _ x: Int, _ y: Int) throws -> Data {
+    let patch = try #require(image.cropping(to: CGRect(x: x, y: y, width: 16, height: 16)))
+    let context = try #require(
+      CGContext(
+        data: nil, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 64,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    context.draw(patch, in: CGRect(x: 0, y: 0, width: 16, height: 16))
+    return Data(bytes: try #require(context.data), count: 16 * 64)
+  }
+  for (x, y) in [(0, 0), (3402, 2209), (6788, 4403)] {
+    let expected = try sample(disk, 9580 + x, 1694 + y)
+    #expect(try sample(crop, x, y) == expected)
+  }
 }
 
 @Test(.enabled(if: ProcessInfo.processInfo.environment["LIVE_EARTH_NETWORK_TESTS"] == "1"))

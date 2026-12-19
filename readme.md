@@ -1,6 +1,6 @@
 # Live Earth Desktop
 
-A small Swift command-line tool that sets your Mac wallpaper to satellite imagery. Choose **GOES-East** for the Americas, **GOES-West** for the Pacific, or **Sentinel-2** for a closer view of San Francisco Bay. A per-user LaunchAgent runs briefly at each scheduled check.
+A small Swift command-line tool that sets your Mac wallpaper to satellite imagery. Choose **GOES-East** for the Americas, **GOES-West** for the Pacific, **GOES West Coast** for regional weather, or **Sentinel-2** for a closer view of San Francisco Bay. A per-user LaunchAgent runs briefly at each scheduled check.
 
 ![GOES-East wallpaper rendered by Live Earth Desktop](goes-east-preview.jpg)
 
@@ -17,6 +17,20 @@ swift run -c release live-earth preview --source goes-west
 ```
 
 This writes or replaces `live-earth-preview.jpg` at the main display's pixel size. To preview at a specific size without the menu bar inset, use `--size 3840x2160 --output pacific.jpg`.
+
+## West Coast at native resolution
+
+```sh
+swift run -c release live-earth preview --source goes-west-coast
+swift run -c release live-earth update --source goes-west-coast
+swift run -c release live-earth install --source goes-west-coast
+```
+
+The preview writes `live-earth-preview.png`. Use `update` for a one-time wallpaper change or `install` to refresh every ten minutes.
+
+This preset takes a **6,804 × 4,419** crop starting at pixel (9,580, 1,694) from the upper left of NOAA's [21,696 × 21,696 GOES-West GeoColor JPEG](https://cdn.star.nesdis.noaa.gov/GOES18/ABI/FD/GEOCOLOR/21696x21696.jpg). The view is centered slightly southwest of San Francisco to keep Earth in all four corners. Downloads can exceed 50 MB per frame.
+
+The tool saves the decoded pixels directly as a lossless PNG without resizing, padding, or JPEG recompression. All screens share that file and macOS handles display scaling. Omit `--size` and use a `.png` filename for custom output.
 
 ## San Francisco with Sentinel-2
 
@@ -70,7 +84,7 @@ This stops the agent and removes its plist and installed executable. The last wa
 
 ## How it works
 
-- The tool downsamples NOAA's 10,848 × 10,848 GeoColor JPEG for the display. This version places a small timestamp in the black margin and leaves the entire globe visible. Conditional requests avoid downloading the same frame twice. New frames can be 10–20 MB each, so continuous use can consume several GB per day.
+- The two full-globe presets downsample NOAA's 10,848 × 10,848 GeoColor JPEG for the display. This version places a small timestamp in the black margin and leaves the entire globe visible. Conditional requests avoid downloading the same frame twice. New frames can be 10–20 MB each, so continuous use can consume several GB per day.
 - ImageIO and Core Graphics fit the globe into a black canvas for each distinct screen layout, accounting for the top menu bar and display cutout. A failed download or invalid image leaves the desktop unchanged.
 - AppKit sets the wallpaper on each connected display. The tool targets the currently visible desktops. It does not switch through inactive Spaces.
 - Settings and images live in `~/Library/Application Support/LiveEarth/`. The tool retains the current and previous renders after a successful refresh. Look in `errors.log` there if the wallpaper stops updating.
@@ -83,7 +97,7 @@ swift test
 LIVE_EARTH_NETWORK_TESTS=1 swift test
 ```
 
-The second command also downloads both live NOAA feeds and a Sentinel-2 scene and checks that unchanged images are reused. Tests use temporary directories and stand-ins for launchctl and wallpaper changes.
+The second command also downloads live NOAA and Sentinel-2 imagery, compares the West Coast crop with source pixels, and checks that unchanged images are reused. Tests use temporary directories and stand-ins for launchctl and wallpaper changes.
 
 ## Earlier versions
 

@@ -13,8 +13,10 @@ import Testing
   let plist = try #require(
     PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
   #expect((plist["ProgramArguments"] as? [String])?.last == "sentinel")
-  #expect((plist["ProgramArguments"] as? [String])?[1] == "watch")
-  #expect(plist["KeepAlive"] as? Bool == true)
+  #expect((plist["ProgramArguments"] as? [String])?[1] == "update")
+  #expect(plist["KeepAlive"] == nil)
+  let times = try #require(plist["StartCalendarInterval"] as? [[String: Int]])
+  #expect(times == [0, 6, 12, 18].map { ["Hour": $0, "Minute": 0] })
 }
 
 @Test func sentinelTileWindow() {

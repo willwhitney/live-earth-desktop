@@ -2,7 +2,7 @@ import AppKit
 
 struct Command {
   enum Action: String {
-    case preview, update, install, uninstall, watch, help
+    case preview, update, install, uninstall, help
   }
 
   static let usage = """
@@ -16,9 +16,9 @@ struct Command {
     goes-west-coast saves a fixed 6804x4419 crop as live-earth-preview.png.
     Other sources write live-earth-preview.jpg with a long edge of at least 5120 pixels.
     An explicit pixel size gives a full frame without a menu bar inset.
-    Update sets the wallpaper on visible desktops. Install covers every display and
-    applies the current image as each Space becomes active. Checks run every ten minutes
-    for GOES or every six hours for Sentinel-2. Uninstall leaves the last wallpaper.
+    Update sets the wallpaper on each connected display and exits. Install runs
+    update immediately, at login, and every ten minutes for GOES or every six
+    hours for Sentinel-2. macOS manages Spaces. Uninstall leaves the last wallpaper.
     """
 
   let action: Action
@@ -40,7 +40,7 @@ struct Command {
         throw LiveEarthError("Missing value or repeated option \(option).\n\(Self.usage)")
       }
       switch option {
-      case "--source" where [.preview, .install, .update, .watch].contains(action):
+      case "--source" where [.preview, .install, .update].contains(action):
         guard let source = Source(rawValue: value) else {
           throw LiveEarthError("Choose goes-east, goes-west, goes-west-coast or sentinel.")
         }
@@ -90,18 +90,13 @@ struct Command {
       }
       try agent.install(from: binary, source: source)
       print(
-        "Installed \(source.rawValue) on all displays. Spaces update when activated. Checks run \(source.cadence)."
+        "Installed \(source.rawValue). Updates run \(source.cadence)."
       )
     case .uninstall:
       try agent.uninstall()
       print("Removed the Live Earth agent and executable. The current wallpaper is unchanged.")
     case .update:
       try await wallpaper.update(source: source)
-    case .watch:
-      DesktopAgent(
-        source: source, restore: { try wallpaper.restore(source: source) },
-        refresh: { try await wallpaper.update(source: source) }
-      ).run()
     case .preview:
       let size: Layout
       if let layout {

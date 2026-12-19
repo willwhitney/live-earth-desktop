@@ -29,6 +29,19 @@ private func jpeg(width: Int = 64, height: Int = 64, footer: Int = 0) throws -> 
   return data as Data
 }
 
+@Test func studioDisplayLayouts() throws {
+  let studio = try Layout(width: 5120, height: 2880, top: 48)
+  #expect(try studio.atLeast5K() == studio)
+  #expect(try Layout(width: 2560, height: 1440, top: 24).atLeast5K() == studio)
+  #expect(try Layout(width: 1440, height: 2560).atLeast5K() == Layout(width: 2880, height: 5120))
+  let laptop = try Layout(width: 3600, height: 2338, top: 78).atLeast5K()
+  #expect(laptop.width == 5120)
+  #expect(laptop.height > 2880)
+  let large = try Layout(width: 6016, height: 3384)
+  #expect(try large.atLeast5K() == large)
+  #expect(try Source.westCoast.fixedLayout() == Layout(width: 6804, height: 4419))
+}
+
 @Test func arguments() throws {
   #expect(try Command([]).action == .help)
   #expect(try Command(["update"]).source == .east)
@@ -135,30 +148,15 @@ private func jpeg(width: Int = 64, height: Int = 64, footer: Int = 0) throws -> 
   #expect(files.count == 3)
   #expect(files[0] == files[2])
   #expect(files[0] != files[1])
-  var restored: [URL] = []
-  let complete = try wallpaper.restore(source: .east, layouts: [large, small, large]) { _, url in
-    restored.append(url)
-  }
-  #expect(complete)
-  #expect(restored == [files[1], files[0], files[1]])
   var remaining: [URL] = []
   do {
-    _ = try wallpaper.restore(source: .east, layouts: [small, large]) { index, url in
+    try await wallpaper.update(source: .east, layouts: [small, large], fetch: { _ in nil }) { index, url in
       if index == 0 { throw LiveEarthError("Display disconnected") }
       remaining.append(url)
     }
     Issue.record("The disconnected screen should be reported")
   } catch is LiveEarthError {}
   #expect(remaining == [files[1]])
-  let wrongSource = try wallpaper.restore(source: .west, layouts: [small]) { _, _ in
-    Issue.record("A different preset should not be restored")
-  }
-  #expect(!wrongSource)
-  let newScreen = try Layout(width: 5120, height: 2880)
-  let exact = try wallpaper.restore(source: .east, layouts: [newScreen]) { _, url in
-    #expect(files.contains(url))
-  }
-  #expect(!exact)
   try await wallpaper.update(source: .east, layouts: [large, small]) { previous in
     #expect(previous?.etag == "one")
     return nil
@@ -237,11 +235,13 @@ private func jpeg(width: Int = 64, height: Int = 64, footer: Int = 0) throws -> 
   let plist = try #require(config as? [String: Any])
   #expect(
     plist["ProgramArguments"] as? [String] == [
-      agent.executable.path, "watch", "--source", "goes-west",
+      agent.executable.path, "update", "--source", "goes-west",
     ])
   #expect(plist["RunAtLoad"] as? Bool == true)
-  #expect(plist["KeepAlive"] as? Bool == true)
-  #expect(try Command(["watch", "--source", "goes-west"]).source == .west)
+  #expect(plist["KeepAlive"] == nil)
+  #expect(throws: LiveEarthError.self) { try Command(["watch"]) }
+  let times = try #require(plist["StartCalendarInterval"] as? [[String: Int]])
+  #expect(times == [0, 10, 20, 30, 40, 50].map { ["Minute": $0] })
   try agent.uninstall(run: run)
   #expect(
     calls.compactMap(\.first) == [

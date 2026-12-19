@@ -64,9 +64,9 @@ To switch to the Pacific or update the installed binary after changing the code,
 swift run -c release live-earth install --source goes-west
 ```
 
-Installation starts a windowless per-user agent immediately and at login. It stays running to handle display and Space changes. It checks GOES every ten minutes or Sentinel-2 at midnight, 6 am, noon and 6 pm local time. It checks on wake if a scheduled refresh was missed. The installed copy runs independently of this checkout.
+Installation registers a per-user LaunchAgent with macOS. It runs the updater immediately, at login, and every ten minutes for GOES or at midnight, 6 am, noon and 6 pm local time for Sentinel-2. If the Mac sleeps through a scheduled check, macOS runs it once on wake.
 
-By default, the agent updates every connected display and listens for new displays and [Space changes](https://developer.apple.com/documentation/appkit/nsworkspace/activespacedidchangenotification). [AppKit cannot target inactive Spaces directly](https://developer.apple.com/forums/thread/834630). Each desktop gets the current image when you switch to it, including newly created desktops. The previous wallpaper may appear briefly during the transition. The agent uses cached files so switching desktops works offline.
+Each run sets the wallpaper on the visible desktop of each connected display and exits. Live Earth leaves Spaces to macOS. Switching desktops or plugging in a display does not trigger an update. The installed copy runs independently of this checkout.
 
 To change the wallpaper just once without changing the schedule, run
 
@@ -74,7 +74,7 @@ To change the wallpaper just once without changing the schedule, run
 swift run -c release live-earth update --source goes-east
 ```
 
-The default for each command is `goes-east`. A one-time update applies to the visible desktops. An installed agent will return to its configured source on a Space change or the next scheduled update.
+The default for each command is `goes-east`. A one-time update applies to the visible desktops. An installed agent will return to its configured source at the next scheduled update.
 
 ## Uninstall
 

@@ -67,7 +67,7 @@ private func jpeg(width: Int = 64, height: Int = 64, footer: Int = 0) throws -> 
   #expect(portrait.globeRect == CGRect(x: 0, y: 30, width: 90, height: 90))
   let image = try jpeg()
   let renderer = try Renderer(jpeg: image, maximumSide: 32)
-  #expect(renderer.globe.width == 32)
+  #expect(renderer.image.width == 32)
   let rendered = try renderer.render(wide)
   let source = try #require(CGImageSourceCreateWithData(rendered as CFData, nil))
   let result = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
@@ -84,7 +84,7 @@ private func jpeg(width: Int = 64, height: Int = 64, footer: Int = 0) throws -> 
   for side in [904, 452] {
     let renderer = try Renderer(jpeg: image, maximumSide: side)
     let rows = side == 904 ? 8 : 4
-    #expect(renderer.globe.height == side)
+    #expect(renderer.image.height == side)
     let data = try renderer.render(Layout(width: side, height: side))
     let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
     let result = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))

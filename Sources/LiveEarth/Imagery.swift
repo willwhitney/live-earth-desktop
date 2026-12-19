@@ -8,8 +8,12 @@ struct LiveEarthError: Error, CustomStringConvertible {
 enum Source: String {
   case east = "goes-east"
   case west = "goes-west"
+  case sentinel
+
+  var cadence: String { self == .sentinel ? "every six hours" : "every ten minutes" }
 
   var url: URL {
+    if self == .sentinel { return Sentinel.catalog }
     let satellite = self == .east ? "GOES19" : "GOES18"
     // The 5424px version overlays a caption on the southern edge of the globe.
     return URL(
@@ -20,6 +24,7 @@ enum Source: String {
 struct Validators: Codable {
   let etag: String?
   let lastModified: String?
+  var captured: String? = nil
 }
 
 struct Frame {
@@ -47,6 +52,9 @@ struct Imagery {
 
   // A nil frame means the previously rendered wallpapers are still current.
   func fetch(_ source: Source, matching previous: Validators? = nil) async throws -> Frame? {
+    if source == .sentinel {
+      return try await Sentinel.fetch(session: session, previous: previous)
+    }
     let (data, response) = try await session.data(for: request(for: source, matching: previous))
     guard let http = response as? HTTPURLResponse else {
       throw LiveEarthError("Expected an HTTP response from NOAA.")

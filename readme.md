@@ -1,6 +1,6 @@
 # Live Earth Desktop
 
-A small Swift command-line tool that sets your Mac wallpaper to the latest full-disk view of Earth. Choose **GOES-East** for the Americas or **GOES-West** for the Pacific. A per-user LaunchAgent checks for a new image every ten minutes and exits between updates.
+A small Swift command-line tool that sets your Mac wallpaper to satellite imagery. Choose **GOES-East** for the Americas, **GOES-West** for the Pacific, or **Sentinel-2** for a closer view of San Francisco Bay. A per-user LaunchAgent runs briefly at each scheduled check.
 
 ![GOES-East wallpaper rendered by Live Earth Desktop](goes-east-preview.jpg)
 
@@ -18,6 +18,24 @@ swift run -c release live-earth preview --source goes-west
 
 This writes or replaces `live-earth-preview.jpg` at the main display's pixel size. To preview at a specific size without the menu bar inset, use `--size 3840x2160 --output pacific.jpg`.
 
+## San Francisco with Sentinel-2
+
+![San Francisco, the Golden Gate and Oakland on December 14, 2026](sentinel-preview.jpg)
+
+Contains modified Copernicus Sentinel data 2026. The example uses the December 14 Sentinel-2B acquisition from [Element 84's public archive on AWS](https://registry.opendata.aws/sentinel-2-l2a-cogs/).
+
+```sh
+swift run -c release live-earth preview --source sentinel --output sf.jpg
+swift run -c release live-earth update --source sentinel
+swift run -c release live-earth install --source sentinel
+```
+
+The first command saves a preview and prints the capture time in UTC. The second changes the wallpaper once. The third installs automatic updates. No account or API key is needed.
+
+The view is fixed on San Francisco. It fills the display with a centered crop of a 40.96 km square at 10 meters per pixel. The tool checks Earth Search every six hours. Actual passes are typically several days apart, and fog can keep the same view on screen longer.
+
+The tool checks the latest 12 catalog results for tile `10SEG`, newest first. It rejects incomplete scenes and uses the [Sentinel-2 classification mask](https://sentiwiki.copernicus.eu/web/s2-processing) to skip scenes with more than 20% cloud or cloud shadow over either the full window or the central 20.48 km square. This filter can miss local fog. If no newer scene qualifies, the previous wallpaper stays in place. Only the required sections of the cloud mask and true-color image are downloaded.
+
 ## Install
 
 To start automatic updates with the Americas view, run
@@ -32,7 +50,7 @@ To switch to the Pacific or update the installed binary after changing the code,
 swift run -c release live-earth install --source goes-west
 ```
 
-Installation starts the first update immediately in the background. The agent runs at login and at minutes 00, 10, 20, 30, 40 and 50 of every hour. macOS coalesces missed calendar events on wake. The installed copy runs independently of this checkout.
+Installation starts the first update immediately in the background. The agent runs at login and every ten minutes for GOES or at midnight, 6 am, noon and 6 pm local time for Sentinel-2. macOS coalesces missed calendar events on wake. The installed copy runs independently of this checkout.
 
 To change the wallpaper just once without changing the schedule, run
 
@@ -65,7 +83,7 @@ swift test
 LIVE_EARTH_NETWORK_TESTS=1 swift test
 ```
 
-The second command also downloads both live NOAA feeds and tests conditional requests. Tests use temporary directories and stand-ins for launchctl and wallpaper changes.
+The second command also downloads both live NOAA feeds and a Sentinel-2 scene and checks that unchanged images are reused. Tests use temporary directories and stand-ins for launchctl and wallpaper changes.
 
 ## Earlier versions
 

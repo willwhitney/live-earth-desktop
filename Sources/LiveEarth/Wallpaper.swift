@@ -57,7 +57,7 @@ struct Wallpaper {
       return
     }
 
-    let renderer = try Renderer(jpeg: frame.data, maximumSide: side)
+    let renderer = try Renderer(frame: frame, source: source, maximumSide: side)
     let generation = UUID()
     var applied = Set<URL>()
     defer {

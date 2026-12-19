@@ -39,7 +39,29 @@ struct Layout: Hashable {
 
 struct Renderer {
   static let cacheVersion = 3
-  let globe: CGImage
+  let image: CGImage
+  let fillsScreen: Bool
+
+  init(frame: Frame, source: Source, maximumSide: Int) throws {
+    if source == .sentinel {
+      try self.init(rgb: frame.data, width: SentinelRaster.Band.visual.width)
+    } else {
+      try self.init(jpeg: frame.data, maximumSide: maximumSide)
+    }
+  }
+
+  init(rgb: Data, width: Int) throws {
+    guard rgb.count == width * width * 3,
+      let provider = CGDataProvider(data: rgb as CFData),
+      let image = CGImage(
+        width: width, height: width, bitsPerComponent: 8, bitsPerPixel: 24,
+        bytesPerRow: width * 3, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: [], provider: provider, decode: nil, shouldInterpolate: true,
+        intent: .defaultIntent)
+    else { throw LiveEarthError("Invalid Sentinel-2 true-color image.") }
+    self.image = image
+    fillsScreen = true
+  }
 
   init(jpeg: Data, maximumSide: Int) throws {
     guard jpeg.starts(with: [0xff, 0xd8]), jpeg.suffix(2) == Data([0xff, 0xd9]),
@@ -62,7 +84,8 @@ struct Renderer {
     else {
       throw LiveEarthError("Failed to decode the satellite image.")
     }
-    globe = image
+    self.image = image
+    fillsScreen = false
   }
 
   func render(_ layout: Layout) throws -> Data {
@@ -78,7 +101,16 @@ struct Renderer {
     context.setFillColor(gray: 0, alpha: 1)
     context.fill(CGRect(x: 0, y: 0, width: layout.width, height: layout.height))
     context.interpolationQuality = .high
-    context.draw(globe, in: layout.globeRect)
+    if fillsScreen {
+      let side = max(layout.width, layout.height)
+      context.draw(
+        image,
+        in: CGRect(
+          x: (layout.width - side) / 2, y: (layout.height - side) / 2,
+          width: side, height: side))
+    } else {
+      context.draw(image, in: layout.globeRect)
+    }
 
     let data = NSMutableData()
     guard let image = context.makeImage(),

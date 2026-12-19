@@ -9,11 +9,15 @@ struct LaunchAgent {
   private var domain: String { "gui/\(getuid())" }
 
   func configuration(source: Source) throws -> Data {
+    let schedule =
+      source == .sentinel
+      ? [0, 6, 12, 18].map { ["Hour": $0, "Minute": 0] }
+      : stride(from: 0, to: 60, by: 10).map { ["Minute": $0] }
     let properties: [String: Any] = [
       "Label": Self.label,
       "ProgramArguments": [executable.path, "update", "--source", source.rawValue],
       "RunAtLoad": true,
-      "StartCalendarInterval": stride(from: 0, to: 60, by: 10).map { ["Minute": $0] },
+      "StartCalendarInterval": schedule,
       "ProcessType": "Background",
       "StandardErrorPath": support.appendingPathComponent("errors.log").path,
     ]

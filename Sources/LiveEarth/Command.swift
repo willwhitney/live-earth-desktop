@@ -7,15 +7,16 @@ struct Command {
 
   static let usage = """
     Usage
-      live-earth preview [--source goes-east|goes-west] [--size WIDTHxHEIGHT] [--output FILE]
-      live-earth update [--source goes-east|goes-west]
-      live-earth install [--source goes-east|goes-west]
+      live-earth preview [--source goes-east|goes-west|sentinel] [--size WIDTHxHEIGHT] [--output FILE]
+      live-earth update [--source goes-east|goes-west|sentinel]
+      live-earth install [--source goes-east|goes-west|sentinel]
       live-earth uninstall
 
     Defaults to goes-east. Preview writes live-earth-preview.jpg at the main display's
     size. An explicit pixel size gives a full frame without a menu bar inset.
     Update sets the wallpaper on connected displays. Install runs update at login,
-    immediately on installation and every ten minutes. Uninstall leaves the last wallpaper.
+    immediately on installation and every ten minutes for GOES. Sentinel-2 checks for
+    clear San Francisco imagery every six hours. Uninstall leaves the last wallpaper.
     """
 
   let action: Action
@@ -39,7 +40,7 @@ struct Command {
       switch option {
       case "--source" where [.preview, .install, .update].contains(action):
         guard let source = Source(rawValue: value) else {
-          throw LiveEarthError("Choose goes-east or goes-west.")
+          throw LiveEarthError("Choose goes-east, goes-west or sentinel.")
         }
         self.source = source
       case "--size" where action == .preview:
@@ -71,7 +72,7 @@ struct Command {
       }
       try agent.install(from: binary, source: source)
       print(
-        "Installed \(agent.executable.path) for \(source.rawValue). Updates run every ten minutes.")
+        "Installed \(agent.executable.path) for \(source.rawValue). Updates run \(source.cadence).")
     case .uninstall:
       try agent.uninstall()
       print("Removed the Live Earth agent and executable. The current wallpaper is unchanged.")
@@ -90,8 +91,10 @@ struct Command {
       guard let frame = try await Imagery().fetch(source) else {
         throw LiveEarthError("No frame received.")
       }
-      let renderer = try Renderer(jpeg: frame.data, maximumSide: Int(size.globeRect.width))
+      let renderer = try Renderer(
+        frame: frame, source: source, maximumSide: Int(size.globeRect.width))
       try renderer.render(size).write(to: output, options: .atomic)
+      if let captured = frame.validators.captured { print("Sentinel-2 capture: \(captured)") }
       print("Saved \(source.rawValue) preview to \(output.path) (\(size.width)x\(size.height))")
     }
   }

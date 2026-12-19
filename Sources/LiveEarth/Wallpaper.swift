@@ -1,0 +1,105 @@
+import AppKit
+
+struct Wallpaper {
+  let directory: URL
+
+  private struct State: Codable {
+    let sourceURL: URL
+    let validators: Validators
+    let generation: UUID
+    let layouts: Set<String>
+  }
+
+  private func file(_ generation: UUID, _ layout: Layout) -> URL {
+    directory.appendingPathComponent("\(generation.uuidString)-\(layout.key).jpg")
+  }
+
+  // Only record validators once every display has a usable wallpaper.
+  @MainActor
+  func update(
+    source: Source, layouts: [Layout],
+    fetch: (Validators?) async throws -> Frame?,
+    apply: (Int, URL) throws -> Void
+  ) async throws {
+    guard let side = layouts.map({ Int($0.globeRect.width) }).max() else {
+      throw LiveEarthError("No displays available in this login session.")
+    }
+    let fm = FileManager.default
+    try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+    // A manual update can overlap the scheduled agent. Serialize cache writes and pruning.
+    let lock = open(directory.appendingPathComponent(".lock").path, O_CREAT | O_RDWR, 0o600)
+    guard lock >= 0 else {
+      throw LiveEarthError("Cannot open the wallpaper lock in \(directory.path).")
+    }
+    defer { close(lock) }
+    guard flock(lock, LOCK_EX | LOCK_NB) == 0 else {
+      throw LiveEarthError("An update is already running.")
+    }
+    let stateFile = directory.appendingPathComponent("current.json")
+    let previous = try? JSONDecoder().decode(State.self, from: Data(contentsOf: stateFile))
+    let keys = Set(layouts.map(\.key))
+    let reusable = previous.flatMap { state -> State? in
+      guard state.sourceURL == source.url, state.layouts == keys,
+        layouts.allSatisfy({ fm.isReadableFile(atPath: file(state.generation, $0).path) })
+      else { return nil }
+      return state
+    }
+
+    guard let frame = try await fetch(reusable?.validators) else {
+      guard let reusable else {
+        throw LiveEarthError("No local wallpaper for the unchanged frame.")
+      }
+      for (index, layout) in layouts.enumerated() {
+        try apply(index, file(reusable.generation, layout))
+      }
+      return
+    }
+
+    let renderer = try Renderer(jpeg: frame.data, maximumSide: side)
+    let generation = UUID()
+    var applied = Set<URL>()
+    defer {
+      for layout in Set(layouts) {
+        let url = file(generation, layout)
+        if !applied.contains(url) { try? fm.removeItem(at: url) }
+      }
+    }
+    for layout in Set(layouts) {
+      try autoreleasepool {
+        try renderer.render(layout).write(to: file(generation, layout), options: .atomic)
+      }
+    }
+    for (index, layout) in layouts.enumerated() {
+      let url = file(generation, layout)
+      try apply(index, url)
+      applied.insert(url)
+    }
+
+    let state = State(
+      sourceURL: source.url, validators: frame.validators, generation: generation, layouts: keys)
+    try JSONEncoder().encode(state).write(to: stateFile, options: .atomic)
+    // Retain the previous generation and never prune files outside our naming scheme.
+    for url in (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {
+      guard url.lastPathComponent.wholeMatch(of: /[A-F0-9-]{36}-[0-9]+x[0-9]+-[0-9]+\.jpg/) != nil,
+        let id = UUID(uuidString: String(url.lastPathComponent.prefix(36))),
+        id != generation, id != previous?.generation
+      else { continue }
+      try? fm.removeItem(at: url)
+    }
+  }
+
+  @MainActor
+  func update(source: Source) async throws {
+    let screens = NSScreen.screens
+    let imagery = Imagery()
+    try await update(source: source, layouts: screens.map(Layout.init(screen:))) { validators in
+      try await imagery.fetch(source, matching: validators)
+    } apply: { index, url in
+      let workspace = NSWorkspace.shared
+      let screen = screens[index]
+      if workspace.desktopImageURL(for: screen)?.standardizedFileURL != url.standardizedFileURL {
+        try workspace.setDesktopImageURL(url, for: screen, options: [:])
+      }
+    }
+  }
+}

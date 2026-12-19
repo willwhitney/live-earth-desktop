@@ -1,0 +1,66 @@
+import Foundation
+
+struct LiveEarthError: Error, CustomStringConvertible {
+  let description: String
+  init(_ description: String) { self.description = description }
+}
+
+enum Source: String {
+  case east = "goes-east"
+  case west = "goes-west"
+
+  var url: URL {
+    let satellite = self == .east ? "GOES19" : "GOES18"
+    return URL(
+      string: "https://cdn.star.nesdis.noaa.gov/\(satellite)/ABI/FD/GEOCOLOR/5424x5424.jpg")!
+  }
+}
+
+struct Validators: Codable {
+  let etag: String?
+  let lastModified: String?
+}
+
+struct Frame {
+  let data: Data
+  let validators: Validators
+}
+
+struct Imagery {
+  let session: URLSession
+
+  init(session: URLSession = URLSession(configuration: .ephemeral)) {
+    self.session = session
+  }
+
+  func request(for source: Source, matching previous: Validators?) -> URLRequest {
+    var request = URLRequest(
+      url: source.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45)
+    if let etag = previous?.etag {
+      request.setValue(etag, forHTTPHeaderField: "If-None-Match")
+    } else if let date = previous?.lastModified {
+      request.setValue(date, forHTTPHeaderField: "If-Modified-Since")
+    }
+    return request
+  }
+
+  // A nil frame means the previously rendered wallpapers are still current.
+  func fetch(_ source: Source, matching previous: Validators? = nil) async throws -> Frame? {
+    let (data, response) = try await session.data(for: request(for: source, matching: previous))
+    guard let http = response as? HTTPURLResponse else {
+      throw LiveEarthError("Expected an HTTP response from NOAA.")
+    }
+    if http.statusCode == 304, previous != nil { return nil }
+    guard http.statusCode == 200, http.mimeType == "image/jpeg" else {
+      throw LiveEarthError(
+        "Expected a JPEG from NOAA. Received HTTP \(http.statusCode), \(http.mimeType ?? "unknown type")."
+      )
+    }
+    return Frame(
+      data: data,
+      validators: Validators(
+        etag: http.value(forHTTPHeaderField: "ETag"),
+        lastModified: http.value(forHTTPHeaderField: "Last-Modified")
+      ))
+  }
+}

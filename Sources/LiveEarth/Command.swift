@@ -1,0 +1,110 @@
+import AppKit
+
+struct Command {
+  enum Action: String {
+    case preview, update, install, uninstall, help
+  }
+
+  static let usage = """
+    Usage
+      live-earth preview [--source goes-east|goes-west] [--size WIDTHxHEIGHT] [--output FILE]
+      live-earth update [--source goes-east|goes-west]
+      live-earth install [--source goes-east|goes-west]
+      live-earth uninstall
+
+    Defaults to goes-east. Preview writes live-earth-preview.jpg at the main display's
+    size. An explicit pixel size gives a full frame without a menu bar inset.
+    Update sets the wallpaper on connected displays. Install runs update at login,
+    immediately on installation and every ten minutes. Uninstall leaves the last wallpaper.
+    """
+
+  let action: Action
+  var source: Source = .east
+  var layout: Layout?
+  var output = URL(fileURLWithPath: "live-earth-preview.jpg")
+
+  init(_ arguments: [String]) throws {
+    guard let first = arguments.first, !["-h", "--help"].contains(first) else {
+      action = .help
+      return
+    }
+    guard let action = Action(rawValue: first) else { throw LiveEarthError(Self.usage) }
+    self.action = action
+    var options = arguments.dropFirst().makeIterator()
+    var seen = Set<String>()
+    while let option = options.next() {
+      guard let value = options.next(), !value.isEmpty, seen.insert(option).inserted else {
+        throw LiveEarthError("Missing value or repeated option \(option).\n\(Self.usage)")
+      }
+      switch option {
+      case "--source" where [.preview, .install, .update].contains(action):
+        guard let source = Source(rawValue: value) else {
+          throw LiveEarthError("Choose goes-east or goes-west.")
+        }
+        self.source = source
+      case "--size" where action == .preview:
+        let parts = value.split(separator: "x", omittingEmptySubsequences: false)
+        guard parts.count == 2, let width = Int(parts[0]), let height = Int(parts[1]) else {
+          throw LiveEarthError("Expected a pixel size such as 3840x2160.")
+        }
+        layout = try Layout(width: width, height: height)
+      case "--output" where action == .preview:
+        output = URL(fileURLWithPath: value)
+        guard ["jpg", "jpeg"].contains(output.pathExtension.lowercased()) else {
+          throw LiveEarthError("Preview output must end in .jpg or .jpeg.")
+        }
+      default:
+        throw LiveEarthError("Unexpected option \(option).\n\(Self.usage)")
+      }
+    }
+  }
+
+  @MainActor
+  func run() async throws {
+    let agent = LaunchAgent(home: FileManager.default.homeDirectoryForCurrentUser)
+    switch action {
+    case .help:
+      print(Self.usage)
+    case .install:
+      guard let binary = Bundle.main.executableURL else {
+        throw LiveEarthError("Cannot locate the executable.")
+      }
+      try agent.install(from: binary, source: source)
+      print(
+        "Installed \(agent.executable.path) for \(source.rawValue). Updates run every ten minutes.")
+    case .uninstall:
+      try agent.uninstall()
+      print("Removed the Live Earth agent and executable. The current wallpaper is unchanged.")
+    case .update:
+      try await Wallpaper(directory: agent.support.appendingPathComponent("Wallpapers")).update(
+        source: source)
+    case .preview:
+      let size: Layout
+      if let layout {
+        size = layout
+      } else if let screen = NSScreen.main {
+        size = try Layout(screen: screen)
+      } else {
+        throw LiveEarthError("No main display. Use --size WIDTHxHEIGHT.")
+      }
+      guard let frame = try await Imagery().fetch(source) else {
+        throw LiveEarthError("No frame received.")
+      }
+      let renderer = try Renderer(jpeg: frame.data, maximumSide: Int(size.globeRect.width))
+      try renderer.render(size).write(to: output, options: .atomic)
+      print("Saved \(source.rawValue) preview to \(output.path) (\(size.width)x\(size.height))")
+    }
+  }
+}
+
+@main
+enum LiveEarth {
+  static func main() async {
+    do {
+      try await Command(Array(CommandLine.arguments.dropFirst())).run()
+    } catch {
+      FileHandle.standardError.write(Data("live-earth: \(error)\n".utf8))
+      exit(1)
+    }
+  }
+}

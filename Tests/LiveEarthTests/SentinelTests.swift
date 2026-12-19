@@ -24,17 +24,15 @@ import Testing
   #expect(!Sentinel.isClear(mask, width: 8))
   mask[0] = 0
   #expect(!Sentinel.isClear(mask, width: 10))
-  mask[0] = 4
-  for cloud in [UInt8(3), 8, 9, 10] {
-    for i in [33, 34, 35, 43, 44, 45] { mask[i] = cloud }
-    // Only 6% overall but more than 20% of the central area.
+  mask[0] = 1
+  #expect(!Sentinel.isClear(mask, width: 10))
+  for cloud in [UInt8(8), 9, 10] {
+    // The center is fully clouded. The last row is cloud shadow.
+    mask = Data(repeating: cloud, count: 90) + Data(repeating: 3, count: 10)
+    #expect(Sentinel.isClear(mask, width: 10))
+    mask[90] = cloud
     #expect(!Sentinel.isClear(mask, width: 10))
   }
-  mask = Data(repeating: 5, count: 100)
-  for i in 0..<20 { mask[i] = 8 }
-  #expect(Sentinel.isClear(mask, width: 10))
-  mask[20] = 8
-  #expect(!Sentinel.isClear(mask, width: 10))
 }
 
 @Test func newestClearSceneAndReuse() async throws {

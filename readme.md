@@ -34,7 +34,7 @@ The first command saves a preview and prints the capture time in UTC. The second
 
 The view is fixed on San Francisco. It fills the display with a centered crop of a 40.96 km square at 10 meters per pixel. The tool checks Earth Search every six hours. Actual passes are typically several days apart, and fog can keep the same view on screen longer.
 
-The tool checks the latest 12 catalog results for tile `10SEG`, newest first. It rejects incomplete scenes and uses the [Sentinel-2 classification mask](https://sentiwiki.copernicus.eu/web/s2-processing) to skip scenes with more than 20% cloud or cloud shadow over either the full window or the central 20.48 km square. This filter can miss local fog. If no newer scene qualifies, the previous wallpaper stays in place. Only the required sections of the cloud mask and true-color image are downloaded.
+The tool checks the latest 12 catalog results for tile `10SEG`, newest first. It rejects incomplete scenes and uses the [Sentinel-2 classification mask](https://sentiwiki.copernicus.eu/web/s2-processing) to skip scenes with more than 90% cloud cover across the full 40.96 km square. Cirrus counts toward the limit. Cloud shadows do not. If no newer scene qualifies, the previous wallpaper stays in place. Only the required sections of the cloud mask and true-color image are downloaded.
 
 ## Install
 

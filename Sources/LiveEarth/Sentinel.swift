@@ -29,23 +29,19 @@ struct Sentinel {
     }
   }
 
-  // Use the 20 m classification mask over this window, not the cloud percentage
-  // of the entire 110 km granule. Check the central 20 km separately for coastal fog.
+  // Measure cloud cover across the full Bay Area window using the 20 m mask.
   static func isClear(_ mask: Data, width: Int = SentinelRaster.Band.classification.width) -> Bool {
     guard mask.count == width * width, width > 0 else { return false }
     var clouds = 0
-    var centralClouds = 0
-    let center = (width / 4)..<(3 * width / 4)
-    for (index, value) in mask.enumerated() {
+    for value in mask {
       switch value {
       case 0, 1: return false  // no data or defective pixel
-      case 3, 8, 9, 10:  // cloud shadow, cloud or cirrus
+      case 8, 9, 10:  // medium/high probability cloud or cirrus
         clouds += 1
-        if center.contains(index / width) && center.contains(index % width) { centralClouds += 1 }
       default: break
       }
     }
-    return clouds * 5 <= mask.count && centralClouds * 5 <= center.count * center.count
+    return clouds * 10 <= mask.count * 9
   }
 
   static func select(

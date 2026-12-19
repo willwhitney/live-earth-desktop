@@ -53,10 +53,10 @@ private func jpeg(width: Int = 64, height: Int = 64, footer: Int = 0) throws -> 
   let imagery = Imagery()
   let east = imagery.request(
     for: .east, matching: Validators(etag: "v1", lastModified: "yesterday"))
-  #expect(east.url?.path == "/GOES19/ABI/FD/GEOCOLOR/5424x5424.jpg")
+  #expect(east.url?.path == "/GOES19/ABI/FD/GEOCOLOR/10848x10848.jpg")
   #expect(east.value(forHTTPHeaderField: "If-None-Match") == "v1")
   let west = imagery.request(for: .west, matching: Validators(etag: nil, lastModified: "yesterday"))
-  #expect(west.url?.path == "/GOES18/ABI/FD/GEOCOLOR/5424x5424.jpg")
+  #expect(west.url?.path == "/GOES18/ABI/FD/GEOCOLOR/10848x10848.jpg")
   #expect(west.value(forHTTPHeaderField: "If-Modified-Since") == "yesterday")
 }
 
@@ -78,13 +78,13 @@ private func jpeg(width: Int = 64, height: Int = 64, footer: Int = 0) throws -> 
   }
 }
 
-@Test func cropsOnlyTheBottomCaption() throws {
-  // One sixth the size of a NOAA full-disk frame.
-  let image = try jpeg(width: 904, height: 904, footer: 7)
+@Test func preservesSouthernEdgeWhenDownsampling() throws {
+  // Mark the bottom of the source so the test catches both cropping and masking.
+  let image = try jpeg(width: 904, height: 904, footer: 8)
   for side in [904, 452] {
     let renderer = try Renderer(jpeg: image, maximumSide: side)
-    let rows = side == 904 ? 7 : 4
-    #expect(renderer.globe.height == side - rows)
+    let rows = side == 904 ? 8 : 4
+    #expect(renderer.globe.height == side)
     let data = try renderer.render(Layout(width: side, height: side))
     let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
     let result = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
@@ -96,7 +96,7 @@ private func jpeg(width: Int = 64, height: Int = 64, footer: Int = 0) throws -> 
     let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
     let column = (0..<side).map { pixels[$0 * side + side / 2] }
     #expect(column.dropLast(rows).allSatisfy { (60...155).contains($0) })
-    #expect(column.suffix(rows).allSatisfy { $0 < 10 })
+    #expect(column.suffix(rows).allSatisfy { $0 > 200 })
   }
 }
 

@@ -38,7 +38,7 @@ struct Layout: Hashable {
 }
 
 struct Renderer {
-  static let cacheVersion = 2
+  static let cacheVersion = 3
   let globe: CGImage
 
   init(jpeg: Data, maximumSide: Int) throws {
@@ -62,15 +62,7 @@ struct Renderer {
     else {
       throw LiveEarthError("Failed to decode the satellite image.")
     }
-    // Both 5424px GOES GeoColor feeds have a 42-row caption at the bottom.
-    // Round up after thumbnailing so a blended white edge doesn't survive.
-    let footer = min(image.height - 1, Int(ceil(Double(image.height) * 42 / 5424)))
-    guard
-      let cropped = image.cropping(
-        to: CGRect(
-          x: 0, y: 0, width: image.width, height: image.height - footer))
-    else { throw LiveEarthError("Could not crop the NOAA caption.") }
-    globe = cropped
+    globe = image
   }
 
   func render(_ layout: Layout) throws -> Data {
@@ -86,12 +78,7 @@ struct Renderer {
     context.setFillColor(gray: 0, alpha: 1)
     context.fill(CGRect(x: 0, y: 0, width: layout.width, height: layout.height))
     context.interpolationQuality = .high
-    // Keep the original scale and let the black background fill the removed rows.
-    var rect = layout.globeRect
-    let height = (rect.width * CGFloat(globe.height) / CGFloat(globe.width)).rounded()
-    rect.origin.y = rect.maxY - height
-    rect.size.height = height
-    context.draw(globe, in: rect)
+    context.draw(globe, in: layout.globeRect)
 
     let data = NSMutableData()
     guard let image = context.makeImage(),

@@ -11,8 +11,9 @@ enum Source: String {
 
   var url: URL {
     let satellite = self == .east ? "GOES19" : "GOES18"
+    // The 5424px version overlays a caption on the southern edge of the globe.
     return URL(
-      string: "https://cdn.star.nesdis.noaa.gov/\(satellite)/ABI/FD/GEOCOLOR/5424x5424.jpg")!
+      string: "https://cdn.star.nesdis.noaa.gov/\(satellite)/ABI/FD/GEOCOLOR/10848x10848.jpg")!
   }
 }
 

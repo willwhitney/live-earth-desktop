@@ -52,7 +52,7 @@ This stops the agent and removes its plist and installed executable. The last wa
 
 ## How it works
 
-- The tool requests a 5,424 × 5,424 JPEG from NOAA's public CDN. Conditional requests avoid downloading the same frame twice. New frames can be 10–20 MB each, so continuous use can consume several GB per day.
+- The tool downsamples NOAA's 10,848 × 10,848 GeoColor JPEG for the display. This version places a small timestamp in the black margin and leaves the entire globe visible. Conditional requests avoid downloading the same frame twice. New frames can be 10–20 MB each, so continuous use can consume several GB per day.
 - ImageIO and Core Graphics fit the globe into a black canvas for each distinct screen layout, accounting for the top menu bar and display cutout. A failed download or invalid image leaves the desktop unchanged.
 - AppKit sets the wallpaper on each connected display. The tool targets the currently visible desktops. It does not switch through inactive Spaces.
 - Settings and images live in `~/Library/Application Support/LiveEarth/`. The tool retains the current and previous renders after a successful refresh. Look in `errors.log` there if the wallpaper stops updating.

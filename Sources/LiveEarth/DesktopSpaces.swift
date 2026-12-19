@@ -33,7 +33,7 @@ struct DesktopSpaces {
       let workspace = NSWorkspace.shared
       if workspace.desktopImageURL(for: screen)?.standardizedFileURL != url.standardizedFileURL {
         let options: [NSWorkspace.DesktopImageOptionKey: Any] =
-          source == .westCoast ? [.allowClipping: true] : [:]
+          source.crop != nil ? [.allowClipping: true] : [:]
         try workspace.setDesktopImageURL(url, for: screen, options: options)
       }
     }

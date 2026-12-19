@@ -12,9 +12,10 @@ struct Command {
       live-earth install [--source SOURCE]
       live-earth uninstall
 
-    Sources: goes-east (default), goes-west, goes-west-coast, sentinel, sentinel-monterey
+    GOES sources: goes-east (default), goes-west, goes-west-coast, goes-west-california
     sentinel covers San Francisco. sentinel-monterey covers Pacific Grove and Monterey.
-    goes-west-coast saves a fixed 6804x4419 crop as live-earth-preview.png.
+    goes-west-coast (6804x4419) and goes-west-california (5120x2880) save a
+    native crop as live-earth-preview.png.
     Other sources write live-earth-preview.jpg with a long edge of at least 5120 pixels.
     An explicit pixel size gives a full frame without a menu bar inset.
     Update sets all desktop Spaces on connected displays and exits. If per-Space
@@ -45,7 +46,8 @@ struct Command {
       case "--source" where [.preview, .install, .update].contains(action):
         guard let source = Source(rawValue: value) else {
           throw LiveEarthError(
-            "Choose goes-east, goes-west, goes-west-coast, sentinel or sentinel-monterey.")
+            "Choose goes-east, goes-west, goes-west-coast, goes-west-california, sentinel or sentinel-monterey."
+          )
         }
         self.source = source
       case "--size" where action == .preview:
@@ -64,7 +66,7 @@ struct Command {
       if let fixed = try source.fixedLayout() {
         guard layout == nil || layout == fixed else {
           throw LiveEarthError(
-            "goes-west-coast is a fixed \(fixed.width)x\(fixed.height) crop. Omit --size.")
+            "\(source.rawValue) is a fixed \(fixed.width)x\(fixed.height) crop. Omit --size.")
         }
         layout = fixed
       }

@@ -9,6 +9,7 @@ enum Source: String {
   case east = "goes-east"
   case west = "goes-west"
   case westCoast = "goes-west-coast"
+  case california = "goes-west-california"
   case sentinel
   case monterey = "sentinel-monterey"
 
@@ -16,16 +17,24 @@ enum Source: String {
     switch self {
     case .sentinel: .sanFrancisco
     case .monterey: .monterey
-    case .east, .west, .westCoast: nil
+    case .east, .west, .westCoast, .california: nil
     }
   }
 
   var cadence: String { sentinelRegion != nil ? "every six hours" : "every ten minutes" }
 
-  // Top-left pixel coordinates on the 21696px ABI grid. The 2.25× view is
-  // shifted southwest from San Francisco to keep the NE corner on Earth.
+  // Native crop coordinates from the top left of the 21696px GOES-West image.
   var crop: CGRect? {
-    self == .westCoast ? CGRect(x: 9580, y: 1694, width: 6804, height: 4419) : nil
+    switch self {
+    case .westCoast:
+      // Shift the 2.25× view southwest to keep Earth in the northeast corner.
+      CGRect(x: 9580, y: 1694, width: 6804, height: 4419)
+    case .california:
+      // Keep the San Francisco center of the 1.5× laptop view on a 5K canvas.
+      CGRect(x: 10709, y: 1990, width: 5120, height: 2880)
+    default:
+      nil
+    }
   }
 
   var outputExtension: String { crop == nil ? "jpg" : "png" }
@@ -39,7 +48,7 @@ enum Source: String {
     if let sentinelRegion { return sentinelRegion.catalog }
     let satellite = self == .east ? "GOES19" : "GOES18"
     // The 5424px version overlays a caption on the southern edge of the globe.
-    let side = self == .westCoast ? 21696 : 10848
+    let side = crop == nil ? 10848 : 21696
     return URL(
       string: "https://cdn.star.nesdis.noaa.gov/\(satellite)/ABI/FD/GEOCOLOR/\(side)x\(side).jpg")!
   }

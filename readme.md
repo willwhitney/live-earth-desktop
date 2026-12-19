@@ -1,6 +1,6 @@
 # Live Earth Desktop
 
-A small Swift command-line tool that sets your Mac wallpaper to satellite imagery. Choose **GOES-East** for the Americas, **GOES-West** for the Pacific, **GOES West Coast** for regional weather, or **Sentinel-2** for a closer view of San Francisco Bay or the Monterey Peninsula. All five presets have enough source detail for a 5120 × 2880 Studio Display XDR.
+A small Swift command-line tool that sets your Mac wallpaper to satellite imagery. Choose **GOES-East** for the Americas, **GOES-West** for the Pacific, **GOES West Coast** or **GOES California** for regional weather, or **Sentinel-2** for a closer view of San Francisco Bay or the Monterey Peninsula. All six presets have enough source detail for a 5120 × 2880 Studio Display XDR.
 
 ![GOES-East wallpaper rendered by Live Earth Desktop](goes-east-preview.jpg)
 
@@ -16,9 +16,23 @@ Preview the Pacific view without changing your wallpaper or installing anything.
 swift run -c release live-earth preview --source goes-west
 ```
 
-This writes or replaces `live-earth-preview.jpg` using the main display's proportions and a minimum long edge of 5120 pixels. To preview at a specific size without the menu bar inset, use `--size 5120x2880 --output pacific.jpg`. The West Coast crop has fixed dimensions.
+This writes or replaces `live-earth-preview.jpg` using the main display's proportions and a minimum long edge of 5120 pixels. To preview at a specific size without the menu bar inset, use `--size 5120x2880 --output pacific.jpg`. The West Coast and California crops have fixed dimensions.
 
-## West Coast at native resolution
+## GOES-West at native resolution
+
+### California
+
+![California and the eastern Pacific from GOES-West](goes-west-california-preview.jpg)
+
+GeoColor imagery by CIRA/NOAA. This **5120 × 2880** crop is centered on San Francisco. It maps one source pixel to one display pixel on a 5K screen. On a 3024 × 1964 laptop, Fill Screen clips the sides for approximately the same view as a 1.5× zoom out from native resolution.
+
+```sh
+swift run -c release live-earth preview --source goes-west-california
+swift run -c release live-earth update --source goes-west-california
+swift run -c release live-earth install --source goes-west-california
+```
+
+### West Coast
 
 ```sh
 swift run -c release live-earth preview --source goes-west-coast
@@ -26,9 +40,13 @@ swift run -c release live-earth update --source goes-west-coast
 swift run -c release live-earth install --source goes-west-coast
 ```
 
-The preview writes `live-earth-preview.png`. Use `update` for a one-time wallpaper change or `install` to refresh every ten minutes.
+This wider **6804 × 4419** crop is centered slightly southwest of San Francisco to keep Earth in all four corners.
 
-This preset takes a **6,804 × 4,419** crop starting at pixel (9,580, 1,694) from the upper left of NOAA's [21,696 × 21,696 GOES-West GeoColor JPEG](https://cdn.star.nesdis.noaa.gov/GOES18/ABI/FD/GEOCOLOR/21696x21696.jpg). The view is centered slightly southwest of San Francisco to keep Earth in all four corners. Downloads can exceed 50 MB per frame.
+### How the crops work
+
+Both presets use NOAA's [21,696 × 21,696 GOES-West GeoColor JPEG](https://cdn.star.nesdis.noaa.gov/GOES18/ABI/FD/GEOCOLOR/21696x21696.jpg). Measured from the upper left, California starts at pixel (10,709, 1,990) and West Coast at (9,580, 1,694). Downloads can exceed 50 MB per frame.
+
+The preview writes `live-earth-preview.png`. Use `update` for a one-time wallpaper change or `install` to refresh every ten minutes.
 
 The tool saves the decoded pixels directly as a lossless PNG without resizing, padding, or JPEG recompression. All screens share that file. macOS scales it to fill each screen and may clip the edges on displays with a different aspect ratio. Omit `--size` and use a `.png` filename for custom output.
 
@@ -119,7 +137,7 @@ swift test
 LIVE_EARTH_NETWORK_TESTS=1 swift test
 ```
 
-The second command also downloads live NOAA and Sentinel-2 imagery, compares the West Coast crop with source pixels, and checks that unchanged images are reused. Tests use temporary directories and stand-ins for launchctl and wallpaper changes.
+The second command also downloads live NOAA and Sentinel-2 imagery, compares both GOES-West crops with source pixels, and checks that unchanged images are reused. Tests use temporary directories and stand-ins for launchctl and wallpaper changes.
 
 ## Earlier versions
 

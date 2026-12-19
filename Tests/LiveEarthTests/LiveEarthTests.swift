@@ -11,14 +11,16 @@ private func temporaryDirectory() throws -> URL {
   return url
 }
 
-private func jpeg(width: Int = 64, height: Int = 64) throws -> Data {
+private func jpeg(width: Int = 64, height: Int = 64, footer: Int = 0) throws -> Data {
   let context = try #require(
     CGContext(
       data: nil, width: width, height: height, bitsPerComponent: 8,
       bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
       bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
-  context.setFillColor(gray: 1, alpha: 1)
+  context.setFillColor(gray: 0.4, alpha: 1)
   context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+  context.setFillColor(gray: 1, alpha: 1)
+  context.fill(CGRect(x: 0, y: 0, width: width, height: footer))
   let data = NSMutableData()
   let destination = try #require(
     CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil))
@@ -73,6 +75,28 @@ private func jpeg(width: Int = 64, height: Int = 64) throws -> Data {
   #expect(result.height == 100)
   for data in [Data("no image".utf8), Data(image.dropLast()), try jpeg(width: 32)] {
     #expect(throws: LiveEarthError.self) { try Renderer(jpeg: data, maximumSide: 32) }
+  }
+}
+
+@Test func cropsOnlyTheBottomCaption() throws {
+  // One sixth the size of a NOAA full-disk frame.
+  let image = try jpeg(width: 904, height: 904, footer: 7)
+  for side in [904, 452] {
+    let renderer = try Renderer(jpeg: image, maximumSide: side)
+    let rows = side == 904 ? 7 : 4
+    #expect(renderer.globe.height == side - rows)
+    let data = try renderer.render(Layout(width: side, height: side))
+    let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+    let result = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+    let context = try #require(
+      CGContext(
+        data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
+        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+    context.draw(result, in: CGRect(x: 0, y: 0, width: side, height: side))
+    let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+    let column = (0..<side).map { pixels[$0 * side + side / 2] }
+    #expect(column.dropLast(rows).allSatisfy { (60...155).contains($0) })
+    #expect(column.suffix(rows).allSatisfy { $0 < 10 })
   }
 }
 

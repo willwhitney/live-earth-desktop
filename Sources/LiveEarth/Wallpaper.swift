@@ -4,6 +4,7 @@ struct Wallpaper {
   let directory: URL
 
   private struct State: Codable {
+    let rendererVersion: Int
     let sourceURL: URL
     let validators: Validators
     let generation: UUID
@@ -39,7 +40,8 @@ struct Wallpaper {
     let previous = try? JSONDecoder().decode(State.self, from: Data(contentsOf: stateFile))
     let keys = Set(layouts.map(\.key))
     let reusable = previous.flatMap { state -> State? in
-      guard state.sourceURL == source.url, state.layouts == keys,
+      guard state.rendererVersion == Renderer.cacheVersion,
+        state.sourceURL == source.url, state.layouts == keys,
         layouts.allSatisfy({ fm.isReadableFile(atPath: file(state.generation, $0).path) })
       else { return nil }
       return state
@@ -76,7 +78,8 @@ struct Wallpaper {
     }
 
     let state = State(
-      sourceURL: source.url, validators: frame.validators, generation: generation, layouts: keys)
+      rendererVersion: Renderer.cacheVersion, sourceURL: source.url,
+      validators: frame.validators, generation: generation, layouts: keys)
     try JSONEncoder().encode(state).write(to: stateFile, options: .atomic)
     // Retain the previous generation and never prune files outside our naming scheme.
     for url in (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {

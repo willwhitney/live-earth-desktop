@@ -11,7 +11,7 @@ private func temporaryDirectory() throws -> URL {
   return url
 }
 
-private func jpeg(width: Int = 64, height: Int = 64, footer: Int = 0) throws -> Data {
+func jpeg(width: Int = 64, height: Int = 64, footer: Int = 0) throws -> Data {
   let context = try #require(
     CGContext(
       data: nil, width: width, height: height, bitsPerComponent: 8,

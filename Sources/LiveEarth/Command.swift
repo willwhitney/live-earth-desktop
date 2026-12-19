@@ -17,9 +17,10 @@ struct Command {
     goes-west-coast saves a fixed 6804x4419 crop as live-earth-preview.png.
     Other sources write live-earth-preview.jpg with a long edge of at least 5120 pixels.
     An explicit pixel size gives a full frame without a menu bar inset.
-    Update sets the wallpaper on each connected display and exits. Install runs
-    update immediately, at login, and every ten minutes for GOES or every six
-    hours for Sentinel-2. macOS manages Spaces. Uninstall leaves the last wallpaper.
+    Update sets all desktop Spaces on connected displays and exits. If per-Space
+    access is unavailable, it updates the visible desktop on that display.
+    Install runs update immediately, at login, and every ten minutes for GOES
+    or every six hours for Sentinel-2. Uninstall leaves the last wallpaper.
     """
 
   let action: Action

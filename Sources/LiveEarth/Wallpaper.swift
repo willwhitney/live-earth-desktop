@@ -83,7 +83,12 @@ struct Wallpaper {
       }
     }
     try applyAll(layouts.map { file(generation, $0) }) { index, url in
-      try apply(index, url)
+      do {
+        try apply(index, url)
+      } catch let failure as DesktopSpaces.PartialFailure {
+        applied.insert(url)
+        throw failure.underlying
+      }
       applied.insert(url)
     }
 
@@ -104,23 +109,14 @@ struct Wallpaper {
   }
 
   @MainActor
-  private func apply(_ url: URL, to screen: NSScreen, source: Source) throws {
-    let workspace = NSWorkspace.shared
-    if workspace.desktopImageURL(for: screen)?.standardizedFileURL != url.standardizedFileURL {
-      let options: [NSWorkspace.DesktopImageOptionKey: Any] =
-        source == .westCoast ? [.allowClipping: true] : [:]
-      try workspace.setDesktopImageURL(url, for: screen, options: options)
-    }
-  }
-
-  @MainActor
   func update(source: Source) async throws {
     let screens = NSScreen.screens
     let imagery = Imagery()
+    lazy var desktops = DesktopSpaces()
     try await update(source: source, layouts: screens.map(Layout.init(screen:))) { validators in
       try await imagery.fetch(source, matching: validators)
     } apply: { index, url in
-      try apply(url, to: screens[index], source: source)
+      try desktops.apply(url, to: screens[index], source: source)
     }
   }
 }

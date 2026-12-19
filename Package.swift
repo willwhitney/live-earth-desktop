@@ -6,7 +6,8 @@ let package = Package(
     platforms: [.macOS(.v13)],
     products: [.executable(name: "live-earth", targets: ["LiveEarth"])],
     targets: [
-        .executableTarget(name: "LiveEarth"),
+        .target(name: "SpaceBridge"),
+        .executableTarget(name: "LiveEarth", dependencies: ["SpaceBridge"]),
         .testTarget(name: "LiveEarthTests", dependencies: ["LiveEarth"]),
     ]
 )

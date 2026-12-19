@@ -82,7 +82,11 @@ swift run -c release live-earth install --source goes-west
 
 Installation registers a per-user LaunchAgent with macOS. It runs the updater immediately, at login, and every ten minutes for GOES or at midnight, 6 am, noon and 6 pm local time for Sentinel-2. If the Mac sleeps through a scheduled check, macOS runs it once on wake.
 
-Each run sets the wallpaper on the visible desktop of each connected display and exits. Live Earth leaves Spaces to macOS. Switching desktops or plugging in a display does not trigger an update. The installed copy runs independently of this checkout.
+Each run updates every regular desktop Space on each connected display, including inactive desktops, then exits. Full-screen app Spaces are skipped. You don’t need to enable **Show on all Spaces**. Live Earth sets each desktop separately, so the switch in System Settings can stay off.
+
+Live Earth loads two private macOS frameworks, SkyLight and WallpaperServices, at runtime. If macOS changes these interfaces or a display’s Spaces can’t be updated, Live Earth falls back to the public AppKit API for the visible desktop on that display. No process watches for Space changes or restarts WallpaperAgent. New desktops and newly connected displays pick up the wallpaper on the next successful update, even when the satellite image is unchanged.
+
+The installed copy runs independently of this checkout. Run `install` again with your chosen source to pick up changes to the code.
 
 To change the wallpaper just once without changing the schedule, run
 
@@ -90,7 +94,7 @@ To change the wallpaper just once without changing the schedule, run
 swift run -c release live-earth update --source goes-east
 ```
 
-The default for each command is `goes-east`. A one-time update applies to the visible desktops. An installed agent will return to its configured source at the next scheduled update.
+The default for each command is `goes-east`. An installed agent will return to its configured source at the next scheduled update.
 
 ## Uninstall
 

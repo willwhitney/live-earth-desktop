@@ -22,10 +22,22 @@ struct Layout: Hashable {
   @MainActor init(screen: NSScreen) throws {
     let scale = screen.backingScaleFactor
     let inset = max(screen.safeAreaInsets.top, screen.frame.maxY - screen.visibleFrame.maxY)
-    try self.init(
+    self = try Layout(
       width: Int((screen.frame.width * scale).rounded()),
       height: Int((screen.frame.height * scale).rounded()),
-      top: Int((inset * scale).rounded(.up)))
+      top: Int((inset * scale).rounded(.up))
+    ).atLeast5K()
+  }
+
+  // Respect the screen's aspect ratio and menu bar, including scaled Retina modes.
+  func atLeast5K() throws -> Layout {
+    let longest = max(width, height)
+    guard longest < 5120 else { return self }
+    let factor = 5120.0 / Double(longest)
+    return try Layout(
+      width: Int((Double(width) * factor).rounded()),
+      height: Int((Double(height) * factor).rounded()),
+      top: Int((Double(top) * factor).rounded(.up)))
   }
 
   var key: String { "\(width)x\(height)-\(top)" }
@@ -38,7 +50,7 @@ struct Layout: Hashable {
 }
 
 struct Renderer {
-  static let cacheVersion = 3
+  static let cacheVersion = 4
   let image: CGImage
   private enum Framing { case globe, fill, nativeCrop }
   private let framing: Framing
@@ -119,10 +131,13 @@ struct Renderer {
     context.interpolationQuality = .high
     if framing == .fill {
       let side = max(layout.width, layout.height)
+      // SF is 40% of the way down the expanded Sentinel window. Keep it
+      // near the center in landscape and clamp the crop on taller displays.
+      let y = max(layout.height - side, layout.height / 2 - side * 3 / 5)
       context.draw(
         image,
         in: CGRect(
-          x: (layout.width - side) / 2, y: (layout.height - side) / 2,
+          x: (layout.width - side) / 2, y: y,
           width: side, height: side))
     } else {
       context.draw(image, in: layout.globeRect)

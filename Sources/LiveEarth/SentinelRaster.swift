@@ -2,13 +2,14 @@ import Foundation
 import zlib
 
 // A narrow reader for Earth Search's Sentinel-2 L2A cloud-optimized TIFFs.
-// Both resolutions use the same 11x11 tile grid. Only fetch the 4x4 Bay Area window.
+// Both resolutions use the same 11x11 tile grid. The 5K window spans six
+// columns, with half a tile trimmed from each side to keep SF centered.
 struct SentinelRaster {
   enum Band {
     case visual, classification
     var side: Int { self == .visual ? 1024 : 512 }
     var channels: Int { self == .visual ? 3 : 1 }
-    var width: Int { side * 4 }
+    var width: Int { side * 5 }
   }
 
   let band: Band
@@ -52,14 +53,14 @@ struct SentinelRaster {
     let offsets = try values(324, count: 121)
     let sizes = try values(325, count: 121)
     // Tile 10SEG starts at UTM 10N (499980, 4200000). SF is near pixel (5100, 1900).
-    blocks = try (0..<4).map { row in
-      let ranges = try (3..<7).map { column in
+    blocks = try (0..<5).map { row in
+      let ranges = try (2..<8).map { column in
         let index = 11 * row + column
         guard (1...4_194_304).contains(sizes[index]) else { throw invalid }
         return offsets[index]..<(offsets[index] + sizes[index])
       }
       guard zip(ranges, ranges.dropFirst()).allSatisfy({ $0.upperBound <= $1.lowerBound }),
-        ranges[3].upperBound - ranges[0].lowerBound <= 17_000_000
+        ranges[5].upperBound - ranges[0].lowerBound <= 26_000_000
       else { throw invalid }
       return ranges
     }
@@ -85,19 +86,30 @@ struct SentinelRaster {
     var output = Data(count: band.width * band.width * band.channels)
     for (row, blocks) in raster.blocks.enumerated() {
       let start = blocks[0].lowerBound
-      let data = try await bytes(start..<blocks[3].upperBound)
+      let data = try await bytes(start..<blocks[5].upperBound)
       for (column, range) in blocks.enumerated() {
         let compressed = data[(range.lowerBound - start)..<(range.upperBound - start)]
         let tile = try decode(compressed, side: band.side, channels: band.channels)
-        let stride = band.side * band.channels
-        for line in 0..<band.side {
-          let offset = ((row * band.side + line) * 4 + column) * stride
-          output.replaceSubrange(
-            offset..<(offset + stride), with: tile[(line * stride)..<((line + 1) * stride)])
-        }
+        copy(
+          tile, row: row, column: column, side: band.side, channels: band.channels, into: &output)
       }
     }
     return output
+  }
+
+  static func copy(
+    _ tile: [UInt8], row: Int, column: Int, side: Int, channels: Int, into output: inout Data
+  ) {
+    let stride = side * channels
+    let skip = column == 0 ? stride / 2 : 0
+    let count = column == 0 || column == 5 ? stride / 2 : stride
+    let x = max(0, column * stride - stride / 2)
+    for line in 0..<side {
+      let destination = (row * side + line) * 5 * stride + x
+      let source = line * stride + skip
+      output.replaceSubrange(
+        destination..<(destination + count), with: tile[source..<(source + count)])
+    }
   }
 
   static func decode(_ compressed: Data, side: Int, channels: Int) throws -> [UInt8] {

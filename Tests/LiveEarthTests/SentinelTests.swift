@@ -13,9 +13,31 @@ import Testing
   let plist = try #require(
     PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
   #expect((plist["ProgramArguments"] as? [String])?.last == "sentinel")
-  let times = try #require(plist["StartCalendarInterval"] as? [[String: Int]])
-  #expect(times.compactMap { $0["Hour"] } == [0, 6, 12, 18])
-  #expect(times.allSatisfy { $0["Minute"] == 0 })
+  #expect((plist["ProgramArguments"] as? [String])?[1] == "watch")
+  #expect(plist["KeepAlive"] as? Bool == true)
+}
+
+@Test func sentinelTileWindow() {
+  #expect(SentinelRaster.Band.visual.width == 5120)
+  #expect(SentinelRaster.Band.classification.width == 2560)
+  for channels in [1, 3] {
+    // Tiny two-pixel tiles make both half-tile edges and every seam visible.
+    var output = Data(count: 100 * channels)
+    for row in 0..<5 {
+      for column in 0..<6 {
+        let tile = (0..<4).flatMap { pixel in
+          let value = (2 * row + pixel / 2) * 12 + column * 2 + pixel % 2
+          return Array(repeating: UInt8(value), count: channels)
+        }
+        SentinelRaster.copy(
+          tile, row: row, column: column, side: 2, channels: channels, into: &output)
+      }
+    }
+    for i in 0..<100 {
+      let expected = UInt8(i / 10 * 12 + i % 10 + 1)
+      #expect(output[(i * channels)..<((i + 1) * channels)].allSatisfy { $0 == expected })
+    }
+  }
 }
 
 @Test func localCloudMask() {
@@ -101,7 +123,7 @@ func liveSentinel() async throws {
   let frame = try #require(fetched)
   #expect(frame.validators.captured != nil)
   let renderer = try Renderer(frame: frame, source: .sentinel, maximumSide: 1080)
-  #expect(renderer.image.width == 4096)
+  #expect(renderer.image.width == 5120)
   let next = try await imagery.fetch(.sentinel, matching: frame.validators)
   #expect(next == nil)
 }

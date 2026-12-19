@@ -1,6 +1,6 @@
 # Live Earth Desktop
 
-A small Swift command-line tool that sets your Mac wallpaper to satellite imagery. Choose **GOES-East** for the Americas, **GOES-West** for the Pacific, **GOES West Coast** for regional weather, or **Sentinel-2** for a closer view of San Francisco Bay. A per-user LaunchAgent runs briefly at each scheduled check.
+A small Swift command-line tool that sets your Mac wallpaper to satellite imagery. Choose **GOES-East** for the Americas, **GOES-West** for the Pacific, **GOES West Coast** for regional weather, or **Sentinel-2** for a closer view of San Francisco Bay. All four presets have enough source detail for a 5120 × 2880 Studio Display XDR.
 
 ![GOES-East wallpaper rendered by Live Earth Desktop](goes-east-preview.jpg)
 
@@ -16,7 +16,7 @@ Preview the Pacific view without changing your wallpaper or installing anything.
 swift run -c release live-earth preview --source goes-west
 ```
 
-This writes or replaces `live-earth-preview.jpg` at the main display's pixel size. To preview at a specific size without the menu bar inset, use `--size 3840x2160 --output pacific.jpg`.
+This writes or replaces `live-earth-preview.jpg` using the main display's proportions and a minimum long edge of 5120 pixels. To preview at a specific size without the menu bar inset, use `--size 5120x2880 --output pacific.jpg`. The West Coast crop has fixed dimensions.
 
 ## West Coast at native resolution
 
@@ -30,7 +30,7 @@ The preview writes `live-earth-preview.png`. Use `update` for a one-time wallpap
 
 This preset takes a **6,804 × 4,419** crop starting at pixel (9,580, 1,694) from the upper left of NOAA's [21,696 × 21,696 GOES-West GeoColor JPEG](https://cdn.star.nesdis.noaa.gov/GOES18/ABI/FD/GEOCOLOR/21696x21696.jpg). The view is centered slightly southwest of San Francisco to keep Earth in all four corners. Downloads can exceed 50 MB per frame.
 
-The tool saves the decoded pixels directly as a lossless PNG without resizing, padding, or JPEG recompression. All screens share that file and macOS handles display scaling. Omit `--size` and use a `.png` filename for custom output.
+The tool saves the decoded pixels directly as a lossless PNG without resizing, padding, or JPEG recompression. All screens share that file. macOS scales it to fill each screen and may clip the edges on displays with a different aspect ratio. Omit `--size` and use a `.png` filename for custom output.
 
 ## San Francisco with Sentinel-2
 
@@ -46,9 +46,9 @@ swift run -c release live-earth install --source sentinel
 
 The first command saves a preview and prints the capture time in UTC. The second changes the wallpaper once. The third installs automatic updates. No account or API key is needed.
 
-The view is fixed on San Francisco. It fills the display with a centered crop of a 40.96 km square at 10 meters per pixel. The tool checks Earth Search every six hours. Actual passes are typically several days apart, and fog can keep the same view on screen longer.
+The view is fixed on San Francisco. The tool fetches a 51.2 km square at 10 meters per pixel, providing 5120 × 5120 native pixels. A landscape Studio Display XDR shows 51.2 × 28.8 km with San Francisco near the center. The tool checks Earth Search every six hours. Actual passes are typically several days apart, and fog can keep the same view on screen longer.
 
-The tool checks the latest 12 catalog results for tile `10SEG`, newest first. It rejects incomplete scenes and uses the [Sentinel-2 classification mask](https://sentiwiki.copernicus.eu/web/s2-processing) to skip scenes with more than 90% cloud cover across the full 40.96 km square. Cirrus counts toward the limit. Cloud shadows do not. If no newer scene qualifies, the previous wallpaper stays in place. Only the required sections of the cloud mask and true-color image are downloaded.
+The tool checks the latest 12 catalog results for tile `10SEG`, newest first. It rejects incomplete scenes and uses the [Sentinel-2 classification mask](https://sentiwiki.copernicus.eu/web/s2-processing) to skip scenes with more than 90% cloud cover across the full 51.2 km square. Cirrus counts toward the limit. Cloud shadows do not. If no newer scene qualifies, the previous wallpaper stays in place. Only the required sections of the cloud mask and true-color image are downloaded.
 
 ## Install
 
@@ -64,7 +64,9 @@ To switch to the Pacific or update the installed binary after changing the code,
 swift run -c release live-earth install --source goes-west
 ```
 
-Installation starts the first update immediately in the background. The agent runs at login and every ten minutes for GOES or at midnight, 6 am, noon and 6 pm local time for Sentinel-2. macOS coalesces missed calendar events on wake. The installed copy runs independently of this checkout.
+Installation starts a windowless per-user agent immediately and at login. It stays running to handle display and Space changes. It checks GOES every ten minutes or Sentinel-2 at midnight, 6 am, noon and 6 pm local time. It checks on wake if a scheduled refresh was missed. The installed copy runs independently of this checkout.
+
+By default, the agent updates every connected display and listens for new displays and [Space changes](https://developer.apple.com/documentation/appkit/nsworkspace/activespacedidchangenotification). [AppKit cannot target inactive Spaces directly](https://developer.apple.com/forums/thread/834630). Each desktop gets the current image when you switch to it, including newly created desktops. The previous wallpaper may appear briefly during the transition. The agent uses cached files so switching desktops works offline.
 
 To change the wallpaper just once without changing the schedule, run
 
@@ -72,7 +74,7 @@ To change the wallpaper just once without changing the schedule, run
 swift run -c release live-earth update --source goes-east
 ```
 
-The default for each command is `goes-east`. An installed agent will return to its configured source at the next update.
+The default for each command is `goes-east`. A one-time update applies to the visible desktops. An installed agent will return to its configured source on a Space change or the next scheduled update.
 
 ## Uninstall
 
@@ -86,7 +88,7 @@ This stops the agent and removes its plist and installed executable. The last wa
 
 - The two full-globe presets downsample NOAA's 10,848 × 10,848 GeoColor JPEG for the display. This version places a small timestamp in the black margin and leaves the entire globe visible. Conditional requests avoid downloading the same frame twice. New frames can be 10–20 MB each, so continuous use can consume several GB per day.
 - ImageIO and Core Graphics fit the globe into a black canvas for each distinct screen layout, accounting for the top menu bar and display cutout. A failed download or invalid image leaves the desktop unchanged.
-- AppKit sets the wallpaper on each connected display. The tool targets the currently visible desktops. It does not switch through inactive Spaces.
+- Each automatic render preserves the display aspect ratio and menu bar proportions. The West Coast preset always uses its native crop.
 - Settings and images live in `~/Library/Application Support/LiveEarth/`. The tool retains the current and previous renders after a successful refresh. Look in `errors.log` there if the wallpaper stops updating.
 - The agent is `~/Library/LaunchAgents/com.live-earth-desktop.update.plist`. Check its status with `launchctl print "gui/$(id -u)/com.live-earth-desktop.update"`.
 

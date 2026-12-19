@@ -135,6 +135,30 @@ private func jpeg(width: Int = 64, height: Int = 64, footer: Int = 0) throws -> 
   #expect(files.count == 3)
   #expect(files[0] == files[2])
   #expect(files[0] != files[1])
+  var restored: [URL] = []
+  let complete = try wallpaper.restore(source: .east, layouts: [large, small, large]) { _, url in
+    restored.append(url)
+  }
+  #expect(complete)
+  #expect(restored == [files[1], files[0], files[1]])
+  var remaining: [URL] = []
+  do {
+    _ = try wallpaper.restore(source: .east, layouts: [small, large]) { index, url in
+      if index == 0 { throw LiveEarthError("Display disconnected") }
+      remaining.append(url)
+    }
+    Issue.record("The disconnected screen should be reported")
+  } catch is LiveEarthError {}
+  #expect(remaining == [files[1]])
+  let wrongSource = try wallpaper.restore(source: .west, layouts: [small]) { _, _ in
+    Issue.record("A different preset should not be restored")
+  }
+  #expect(!wrongSource)
+  let newScreen = try Layout(width: 5120, height: 2880)
+  let exact = try wallpaper.restore(source: .east, layouts: [newScreen]) { _, url in
+    #expect(files.contains(url))
+  }
+  #expect(!exact)
   try await wallpaper.update(source: .east, layouts: [large, small]) { previous in
     #expect(previous?.etag == "one")
     return nil
@@ -213,13 +237,11 @@ private func jpeg(width: Int = 64, height: Int = 64, footer: Int = 0) throws -> 
   let plist = try #require(config as? [String: Any])
   #expect(
     plist["ProgramArguments"] as? [String] == [
-      agent.executable.path, "update", "--source", "goes-west",
+      agent.executable.path, "watch", "--source", "goes-west",
     ])
   #expect(plist["RunAtLoad"] as? Bool == true)
-  #expect(
-    (plist["StartCalendarInterval"] as? [[String: Int]])?.compactMap { $0["Minute"] } == [
-      0, 10, 20, 30, 40, 50,
-    ])
+  #expect(plist["KeepAlive"] as? Bool == true)
+  #expect(try Command(["watch", "--source", "goes-west"]).source == .west)
   try agent.uninstall(run: run)
   #expect(
     calls.compactMap(\.first) == [
@@ -279,7 +301,7 @@ private func jpeg(width: Int = 64, height: Int = 64, footer: Int = 0) throws -> 
     for attempt in 0...1 {
       var unchanged = false
       try await wallpaper.update(
-        source: source, layouts: [try Layout(width: 1920, height: 1080, top: 48)]
+        source: source, layouts: [try Layout(width: 5120, height: 2880, top: 48)]
       ) { validators in
         #expect((validators != nil) == (attempt == 1))
         let frame = try await imagery.fetch(source, matching: validators)

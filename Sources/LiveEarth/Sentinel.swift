@@ -2,7 +2,7 @@ import Foundation
 
 struct Sentinel {
   // A small search box in San Francisco identifies the orbit and tile. The actual
-  // wallpaper covers 40.96 km square before fitting it to each display.
+  // wallpaper covers 51.2 km square before fitting it to each display.
   static let catalog = URL(
     string:
       "https://earth-search.aws.element84.com/v1/search?collections=sentinel-2-l2a&bbox=-122.46,37.75,-122.42,37.79&limit=12"

@@ -1,6 +1,6 @@
 # Live Earth Desktop
 
-A small Swift command-line tool that sets your Mac wallpaper to satellite imagery. Choose **GOES-East** for the Americas, **GOES-West** for the Pacific, **GOES West Coast** or **GOES California** for regional weather, or **Sentinel-2** for a closer view of San Francisco Bay or the Monterey Peninsula. All six presets have enough source detail for a 5120 × 2880 Studio Display XDR.
+A small Swift command-line tool that sets your Mac wallpaper to satellite imagery. Choose **GOES-East** for the Americas, **GOES-West** for the Pacific, **GOES West Coast** or **GOES California** for regional weather, or **Sentinel-2** for a closer view of San Francisco Bay or the Monterey Peninsula. All seven presets have enough source detail for a 5120 × 2880 Studio Display XDR.
 
 ![GOES-East wallpaper rendered by Live Earth Desktop](goes-east-preview.jpg)
 
@@ -17,6 +17,20 @@ swift run -c release live-earth preview --source goes-west
 ```
 
 This writes or replaces `live-earth-preview.jpg` using the main display's proportions and a minimum long edge of 5120 pixels. To preview at a specific size without the menu bar inset, use `--size 5120x2880 --output pacific.jpg`. The West Coast and California crops have fixed dimensions.
+
+## San Francisco with automatic switching
+
+Use `sf-best` for a close view of San Francisco after a recent Sentinel-2 pass and a live regional view between passes.
+
+```sh
+swift run -c release live-earth preview --source sf-best --output sf-best.png
+swift run -c release live-earth update --source sf-best
+swift run -c release live-earth install --source sf-best
+```
+
+The installed preset checks every ten minutes. It uses `sentinel` when a complete San Francisco scene was captured within the past 24 hours and has at most 90% cloud cover. The window starts at satellite capture time. Downloading or reusing an image doesn’t reset it. If Sentinel is unavailable, a cached qualifying image can still be used until it expires. Otherwise the preset uses `goes-west-california`.
+
+The preview prints which source it selected and always writes a 5120 × 2880 PNG. Desktop updates use the selected preset’s usual framing on each display.
 
 ## GOES-West at native resolution
 
@@ -98,7 +112,7 @@ To switch to the Pacific or update the installed binary after changing the code,
 swift run -c release live-earth install --source goes-west
 ```
 
-Installation registers a per-user LaunchAgent with macOS. It runs the updater immediately, at login, and every ten minutes for GOES or at midnight, 6 am, noon and 6 pm local time for Sentinel-2. If the Mac sleeps through a scheduled check, macOS runs it once on wake.
+Installation registers a per-user LaunchAgent with macOS. It runs the updater immediately, at login, and every ten minutes for GOES and `sf-best`, or at midnight, 6 am, noon and 6 pm local time for Sentinel-2. If the Mac sleeps through a scheduled check, macOS runs it once on wake.
 
 Each run updates every regular desktop Space on each connected display, including inactive desktops, then exits. Full-screen app Spaces are skipped. You don’t need to enable **Show on all Spaces**. Live Earth sets each desktop separately, so the switch in System Settings can stay off.
 

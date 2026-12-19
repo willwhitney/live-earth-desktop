@@ -85,15 +85,30 @@ struct Sentinel {
     }
   }
 
+  static func captureDate(_ timestamp: String) -> Date? {
+    let parser = ISO8601DateFormatter()
+    parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    if let date = parser.date(from: timestamp) { return date }
+    parser.formatOptions = [.withInternetDateTime]
+    return parser.date(from: timestamp)
+  }
+
   static func select(
     _ scenes: [Scene], region: Region, after previous: String?,
+    capturedDuring window: ClosedRange<Date>? = nil,
     clear: (Pass) async throws -> Bool
   ) async throws -> Pass? {
     let windows = region.windows
     let candidates = scenes.filter { $0.id.contains("_10S\(windows[0].square)_") }
-      .sorted { $0.properties.datetime > $1.properties.datetime }
-    for scene in candidates {
-      if let previous, scene.properties.datetime <= previous { return nil }
+      .compactMap { scene -> (Scene, Date)? in
+        guard let date = captureDate(scene.properties.datetime), window?.contains(date) != false
+        else { return nil }
+        return (scene, date)
+      }
+      .sorted { $0.1 > $1.1 }
+    let priorDate = previous.flatMap(captureDate)
+    for (scene, date) in candidates {
+      if let priorDate, date <= priorDate { return nil }
       // Neighboring tiles have slightly different timestamps, even in the same pass.
       var parts = [(scene, windows[0])]
       for window in windows.dropFirst() {
@@ -108,11 +123,14 @@ struct Sentinel {
       let pass = Pass(captured: scene.properties.datetime, parts: parts)
       if try await clear(pass) { return pass }
     }
-    if previous != nil { return nil }
+    if previous != nil || window != nil { return nil }
     throw LiveEarthError("No complete, sufficiently clear scene in the latest Sentinel-2 passes.")
   }
 
-  static func fetch(_ region: Region, session: URLSession, previous: Validators?) async throws
+  static func fetch(
+    _ region: Region, session: URLSession, previous: Validators?,
+    capturedDuring window: ClosedRange<Date>? = nil
+  ) async throws
     -> Frame?
   {
     let (data, response) = try await session.data(from: region.catalog)
@@ -120,7 +138,9 @@ struct Sentinel {
       let result = try? JSONDecoder().decode(Catalog.self, from: data), !result.features.isEmpty
     else { throw LiveEarthError("Could not load the Sentinel-2 catalog from Earth Search.") }
 
-    let selected = try await select(result.features, region: region, after: previous?.captured) {
+    let selected = try await select(
+      result.features, region: region, after: previous?.captured, capturedDuring: window
+    ) {
       pass in
       try await isClear(pass.read(.classification, session: session))
     }

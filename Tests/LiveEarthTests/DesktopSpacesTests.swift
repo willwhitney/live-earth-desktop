@@ -141,7 +141,7 @@ private final class TestSpaces: SpaceService {
     try await wallpaper.update(
       source: .east, layouts: [try Layout(width: 96, height: 64)],
       fetch: { _ in frame }
-    ) { _, url in
+    ) { _, url, _ in
       try desktops.apply(url, displayID: 1, identifier: "A") {
         throw LiveEarthError("Disconnected")
       }

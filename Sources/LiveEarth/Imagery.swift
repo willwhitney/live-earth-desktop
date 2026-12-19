@@ -10,6 +10,7 @@ enum Source: String {
   case west = "goes-west"
   case westCoast = "goes-west-coast"
   case california = "goes-west-california"
+  case sfBest = "sf-best"
   case sentinel
   case monterey = "sentinel-monterey"
 
@@ -17,7 +18,7 @@ enum Source: String {
     switch self {
     case .sentinel: .sanFrancisco
     case .monterey: .monterey
-    case .east, .west, .westCoast, .california: nil
+    case .east, .west, .westCoast, .california, .sfBest: nil
     }
   }
 
@@ -37,7 +38,7 @@ enum Source: String {
     }
   }
 
-  var outputExtension: String { crop == nil ? "jpg" : "png" }
+  var outputExtension: String { crop != nil || self == .sfBest ? "png" : "jpg" }
 
   func fixedLayout() throws -> Layout? {
     guard let crop else { return nil }
@@ -45,6 +46,7 @@ enum Source: String {
   }
 
   var url: URL {
+    if self == .sfBest { return Source.sentinel.url }
     if let sentinelRegion { return sentinelRegion.catalog }
     let satellite = self == .east ? "GOES19" : "GOES18"
     // The 5424px version overlays a caption on the southern edge of the globe.
@@ -84,9 +86,16 @@ struct Imagery {
   }
 
   // A nil frame means the previously rendered wallpapers are still current.
-  func fetch(_ source: Source, matching previous: Validators? = nil) async throws -> Frame? {
+  func fetch(
+    _ source: Source, matching previous: Validators? = nil,
+    capturedDuring window: ClosedRange<Date>? = nil
+  ) async throws -> Frame? {
     if let region = source.sentinelRegion {
-      return try await Sentinel.fetch(region, session: session, previous: previous)
+      return try await Sentinel.fetch(
+        region, session: session, previous: previous, capturedDuring: window)
+    }
+    guard source != .sfBest else {
+      throw LiveEarthError("Select a concrete source before fetching sf-best.")
     }
     let (data, response) = try await session.data(for: request(for: source, matching: previous))
     guard let http = response as? HTTPURLResponse else {

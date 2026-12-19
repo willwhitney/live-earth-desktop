@@ -117,7 +117,7 @@ struct Renderer {
     framing = .globe
   }
 
-  func render(_ layout: Layout) throws -> Data {
+  func render(_ layout: Layout, as format: UTType = .jpeg) throws -> Data {
     if framing == .nativeCrop {
       return try encode(image, as: .png)
     }
@@ -150,7 +150,7 @@ struct Renderer {
     guard let bitmap = context.makeImage() else {
       throw LiveEarthError("Could not render wallpaper.")
     }
-    return try encode(bitmap, as: .jpeg)
+    return try encode(bitmap, as: format)
   }
 
   private func encode(_ image: CGImage, as type: UTType) throws -> Data {

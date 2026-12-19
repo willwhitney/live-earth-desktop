@@ -13,14 +13,16 @@ struct Command {
       live-earth uninstall
 
     GOES sources: goes-east (default), goes-west, goes-west-coast, goes-west-california
+    sf-best uses San Francisco Sentinel-2 imagery captured in the last 24 hours,
+    otherwise goes-west-california. It checks every ten minutes.
     sentinel covers San Francisco. sentinel-monterey covers Pacific Grove and Monterey.
     goes-west-coast (6804x4419) and goes-west-california (5120x2880) save a
-    native crop as live-earth-preview.png.
+    native crop as live-earth-preview.png. sf-best previews are 5120x2880 PNGs.
     Other sources write live-earth-preview.jpg with a long edge of at least 5120 pixels.
     An explicit pixel size gives a full frame without a menu bar inset.
     Update sets all desktop Spaces on connected displays and exits. If per-Space
     access is unavailable, it updates the visible desktop on that display.
-    Install runs update immediately, at login, and every ten minutes for GOES
+    Install runs update immediately, at login, and every ten minutes for GOES and sf-best
     or every six hours for Sentinel-2. Uninstall leaves the last wallpaper.
     """
 
@@ -46,7 +48,7 @@ struct Command {
       case "--source" where [.preview, .install, .update].contains(action):
         guard let source = Source(rawValue: value) else {
           throw LiveEarthError(
-            "Choose goes-east, goes-west, goes-west-coast, goes-west-california, sentinel or sentinel-monterey."
+            "Choose goes-east, goes-west, goes-west-coast, goes-west-california, sf-best, sentinel or sentinel-monterey."
           )
         }
         self.source = source
@@ -63,7 +65,8 @@ struct Command {
       }
     }
     if action == .preview {
-      if let fixed = try source.fixedLayout() {
+      let previewSource: Source = source == .sfBest ? .california : source
+      if let fixed = try previewSource.fixedLayout() {
         guard layout == nil || layout == fixed else {
           throw LiveEarthError(
             "\(source.rawValue) is a fixed \(fixed.width)x\(fixed.height) crop. Omit --size.")
@@ -111,12 +114,16 @@ struct Command {
       } else {
         throw LiveEarthError("No main display. Use --size WIDTHxHEIGHT.")
       }
-      guard let frame = try await Imagery().fetch(source) else {
+      let imagery = Imagery()
+      let (selected, fetched) = try await source.select { try await $0.fetch(using: imagery) }
+      guard let frame = fetched else {
         throw LiveEarthError("No frame received.")
       }
       let renderer = try Renderer(
-        frame: frame, source: source, maximumSide: Int(size.globeRect.width))
-      try renderer.render(size).write(to: output, options: .atomic)
+        frame: frame, source: selected, maximumSide: Int(size.globeRect.width))
+      try renderer.render(size, as: source.outputExtension == "png" ? .png : .jpeg).write(
+        to: output, options: .atomic)
+      if source == .sfBest { print("Selected \(selected.rawValue)") }
       if let captured = frame.validators.captured { print("Sentinel-2 capture: \(captured)") }
       print("Saved \(source.rawValue) preview to \(output.path) (\(size.width)x\(size.height))")
     }

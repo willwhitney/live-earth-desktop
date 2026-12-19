@@ -24,18 +24,11 @@ struct Wallpaper {
   // Only record validators once every display has a usable wallpaper.
   @MainActor
   func update(
-    source: Source, layouts displays: [Layout],
-    fetch: (Validators?) async throws -> Frame?,
-    apply: (Int, URL) throws -> Void
+    source preset: Source, layouts displays: [Layout], now: Date = Date(),
+    fetch: (ImageRequest) async throws -> Frame?,
+    apply: (Int, URL, Source) throws -> Void
   ) async throws {
-    func file(_ generation: UUID, _ layout: Layout) -> URL {
-      directory.appendingPathComponent(
-        "\(generation.uuidString)-\(layout.key).\(source.outputExtension)")
-    }
-    // A native crop is shared by every connected screen, regardless of display scale.
-    let fixed = try source.fixedLayout()
-    let layouts = displays.map { fixed ?? $0 }
-    guard let side = layouts.map({ Int($0.globeRect.width) }).max() else {
+    guard !displays.isEmpty else {
       throw LiveEarthError("No displays available in this login session.")
     }
     let fm = FileManager.default
@@ -51,40 +44,56 @@ struct Wallpaper {
     }
     let stateFile = directory.appendingPathComponent("current.json")
     let previous = try? JSONDecoder().decode(State.self, from: Data(contentsOf: stateFile))
-    let keys = Set(layouts.map(\.key))
-    let reusable = previous.flatMap { state -> State? in
-      guard state.rendererVersion == Renderer.cacheVersion,
-        state.sourceURL == source.url, state.layouts == keys,
-        layouts.allSatisfy({ fm.isReadableFile(atPath: file(state.generation, $0).path) })
-      else { return nil }
-      return state
+    func file(_ generation: UUID, _ layout: Layout, _ source: Source) -> URL {
+      directory.appendingPathComponent(
+        "\(generation.uuidString)-\(layout.key).\(source.outputExtension)")
     }
-
-    guard let frame = try await fetch(reusable?.validators) else {
-      guard let reusable else {
+    func layouts(for source: Source) throws -> [Layout] {
+      let fixed = try source.fixedLayout()
+      return displays.map { fixed ?? $0 }
+    }
+    func cached(_ source: Source) throws -> Validators? {
+      guard let previous, previous.rendererVersion == Renderer.cacheVersion,
+        previous.sourceURL == source.url
+      else { return nil }
+      let expected = try layouts(for: source)
+      guard previous.layouts == Set(expected.map(\.key)),
+        expected.allSatisfy({
+          fm.isReadableFile(atPath: file(previous.generation, $0, source).path)
+        })
+      else { return nil }
+      return previous.validators
+    }
+    let (source, frame) = try await preset.select(now: now, cached: cached, fetch: fetch)
+    let layouts = try layouts(for: source)
+    guard let frame else {
+      guard let previous, try cached(source) != nil else {
         throw LiveEarthError("No local wallpaper for the unchanged frame.")
       }
-      try applyAll(layouts.map { file(reusable.generation, $0) }, apply: apply)
+      try applyAll(layouts.map { file(previous.generation, $0, source) }) { index, url in
+        try apply(index, url, source)
+      }
       return
     }
 
+    let side = layouts.reduce(0) { max($0, Int($1.globeRect.width)) }
     let renderer = try Renderer(frame: frame, source: source, maximumSide: side)
     let generation = UUID()
     var applied = Set<URL>()
     defer {
       for layout in Set(layouts) {
-        let url = file(generation, layout)
+        let url = file(generation, layout, source)
         if !applied.contains(url) { try? fm.removeItem(at: url) }
       }
     }
     for layout in Set(layouts) {
       try autoreleasepool {
-        try renderer.render(layout).write(to: file(generation, layout), options: .atomic)
+        try renderer.render(layout).write(to: file(generation, layout, source), options: .atomic)
       }
     }
-    try applyAll(layouts.map { file(generation, $0) }) { index, url in
+    try applyAll(layouts.map { file(generation, $0, source) }) { index, url in
       do {
-        try apply(index, url)
+        try apply(index, url, source)
       } catch let failure as DesktopSpaces.PartialFailure {
         applied.insert(url)
         throw failure.underlying
@@ -94,7 +103,7 @@ struct Wallpaper {
 
     let state = State(
       rendererVersion: Renderer.cacheVersion, sourceURL: source.url,
-      validators: frame.validators, generation: generation, layouts: keys)
+      validators: frame.validators, generation: generation, layouts: Set(layouts.map(\.key)))
     try JSONEncoder().encode(state).write(to: stateFile, options: .atomic)
     // Retain the previous generation and never prune files outside our naming scheme.
     for url in (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {
@@ -113,10 +122,10 @@ struct Wallpaper {
     let screens = NSScreen.screens
     let imagery = Imagery()
     lazy var desktops = DesktopSpaces()
-    try await update(source: source, layouts: screens.map(Layout.init(screen:))) { validators in
-      try await imagery.fetch(source, matching: validators)
-    } apply: { index, url in
-      try desktops.apply(url, to: screens[index], source: source)
+    try await update(source: source, layouts: screens.map(Layout.init(screen:))) { request in
+      try await request.fetch(using: imagery)
+    } apply: { index, url, selected in
+      try desktops.apply(url, to: screens[index], source: selected)
     }
   }
 }

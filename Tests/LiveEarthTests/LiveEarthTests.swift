@@ -157,10 +157,10 @@ func nativeGOESCrops(source: Source) throws {
   let large = try Layout(width: 192, height: 128)
   let frame = Frame(data: try jpeg(), validators: Validators(etag: "one", lastModified: nil))
   var files: [URL] = []
-  try await wallpaper.update(source: .east, layouts: [small, large, small]) { previous in
-    #expect(previous == nil)
+  try await wallpaper.update(source: .east, layouts: [small, large, small]) { request in
+    #expect(request.previous == nil)
     return frame
-  } apply: { _, url in
+  } apply: { _, url, _ in
     files.append(url)
   }
   #expect(files.count == 3)
@@ -169,35 +169,35 @@ func nativeGOESCrops(source: Source) throws {
   var remaining: [URL] = []
   do {
     try await wallpaper.update(source: .east, layouts: [small, large], fetch: { _ in nil }) {
-      index, url in
+      index, url, _ in
       if index == 0 { throw LiveEarthError("Display disconnected") }
       remaining.append(url)
     }
     Issue.record("The disconnected screen should be reported")
   } catch is LiveEarthError {}
   #expect(remaining == [files[1]])
-  try await wallpaper.update(source: .east, layouts: [large, small]) { previous in
-    #expect(previous?.etag == "one")
+  try await wallpaper.update(source: .east, layouts: [large, small]) { request in
+    #expect(request.previous?.etag == "one")
     return nil
-  } apply: { index, url in
+  } apply: { index, url, _ in
     #expect(url == files[1 - index])
   }
 
   try FileManager.default.removeItem(at: files[0])
-  try await wallpaper.update(source: .east, layouts: [small, large]) { previous in
-    #expect(previous == nil)
+  try await wallpaper.update(source: .east, layouts: [small, large]) { request in
+    #expect(request.previous == nil)
     return frame
-  } apply: { _, _ in
+  } apply: { _, _, _ in
   }
-  try await wallpaper.update(source: .west, layouts: [small, large]) { previous in
-    #expect(previous == nil)
+  try await wallpaper.update(source: .west, layouts: [small, large]) { request in
+    #expect(request.previous == nil)
     return frame
-  } apply: { _, _ in
+  } apply: { _, _, _ in
   }
-  try await wallpaper.update(source: .west, layouts: [large]) { previous in
-    #expect(previous == nil)
+  try await wallpaper.update(source: .west, layouts: [large]) { request in
+    #expect(request.previous == nil)
     return frame
-  } apply: { _, _ in
+  } apply: { _, _, _ in
   }
   #expect(!FileManager.default.fileExists(atPath: files[1].path))
 }
@@ -211,18 +211,18 @@ func nativeGOESCrops(source: Source) throws {
   let bad = Frame(
     data: Data("truncated".utf8), validators: Validators(etag: "bad", lastModified: nil))
   var current: URL?
-  try await wallpaper.update(source: .east, layouts: layouts, fetch: { _ in good }) { _, url in
+  try await wallpaper.update(source: .east, layouts: layouts, fetch: { _ in good }) { _, url, _ in
     current = url
   }
   let original = try #require(current)
   let bytes = try Data(contentsOf: original)
   for failure in ["network", "decode", "OS"] {
     do {
-      try await wallpaper.update(source: .east, layouts: layouts) { previous in
-        #expect(previous?.etag == "good")
+      try await wallpaper.update(source: .east, layouts: layouts) { request in
+        #expect(request.previous?.etag == "good")
         if failure == "network" { throw LiveEarthError("offline") }
         return failure == "decode" ? bad : good
-      } apply: { _, _ in
+      } apply: { _, _, _ in
         #expect(failure == "OS")
         throw LiveEarthError("display unavailable")
       }
@@ -230,7 +230,7 @@ func nativeGOESCrops(source: Source) throws {
     } catch is LiveEarthError {}
     #expect(try Data(contentsOf: original) == bytes)
   }
-  try await wallpaper.update(source: .east, layouts: layouts, fetch: { _ in nil }) { _, url in
+  try await wallpaper.update(source: .east, layouts: layouts, fetch: { _ in nil }) { _, url, _ in
     #expect(url == original)
   }
 }
@@ -296,11 +296,11 @@ func nativeGOESCrops(source: Source) throws {
   ]
   for (source, left, top, width, height) in crops {
     var files: [URL] = []
-    try await Wallpaper(directory: root).update(source: source, layouts: layouts) { previous in
+    try await Wallpaper(directory: root).update(source: source, layouts: layouts) { request in
       // The presets share a download URL, but changing crop must invalidate the cache.
-      #expect(previous == nil)
+      #expect(request.previous == nil)
       return frame
-    } apply: { _, url in
+    } apply: { _, url, _ in
       files.append(url)
     }
     try #require(files.count == 2)
@@ -330,7 +330,8 @@ func nativeGOESCrops(source: Source) throws {
       var unchanged = false
       try await wallpaper.update(
         source: source, layouts: [try Layout(width: 5120, height: 2880, top: 48)]
-      ) { validators in
+      ) { request in
+        let validators = request.previous
         #expect((validators != nil) == (attempt == 1))
         let frame = try await imagery.fetch(source, matching: validators)
         if let frame {
@@ -343,7 +344,7 @@ func nativeGOESCrops(source: Source) throws {
           unchanged = true
         }
         return frame
-      } apply: { _, url in
+      } apply: { _, url, _ in
         #expect(FileManager.default.fileExists(atPath: url.path))
         #expect((url == previousURL) == unchanged)
         previousURL = url

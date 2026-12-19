@@ -10,8 +10,17 @@ enum Source: String {
   case west = "goes-west"
   case westCoast = "goes-west-coast"
   case sentinel
+  case monterey = "sentinel-monterey"
 
-  var cadence: String { self == .sentinel ? "every six hours" : "every ten minutes" }
+  var sentinelRegion: Sentinel.Region? {
+    switch self {
+    case .sentinel: .sanFrancisco
+    case .monterey: .monterey
+    case .east, .west, .westCoast: nil
+    }
+  }
+
+  var cadence: String { sentinelRegion != nil ? "every six hours" : "every ten minutes" }
 
   // Top-left pixel coordinates on the 21696px ABI grid. The 2.25× view is
   // shifted southwest from San Francisco to keep the NE corner on Earth.
@@ -27,7 +36,7 @@ enum Source: String {
   }
 
   var url: URL {
-    if self == .sentinel { return Sentinel.catalog }
+    if let sentinelRegion { return sentinelRegion.catalog }
     let satellite = self == .east ? "GOES19" : "GOES18"
     // The 5424px version overlays a caption on the southern edge of the globe.
     let side = self == .westCoast ? 21696 : 10848
@@ -67,8 +76,8 @@ struct Imagery {
 
   // A nil frame means the previously rendered wallpapers are still current.
   func fetch(_ source: Source, matching previous: Validators? = nil) async throws -> Frame? {
-    if source == .sentinel {
-      return try await Sentinel.fetch(session: session, previous: previous)
+    if let region = source.sentinelRegion {
+      return try await Sentinel.fetch(region, session: session, previous: previous)
     }
     let (data, response) = try await session.data(for: request(for: source, matching: previous))
     guard let http = response as? HTTPURLResponse else {

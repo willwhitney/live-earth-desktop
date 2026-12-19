@@ -12,7 +12,8 @@ struct Command {
       live-earth install [--source SOURCE]
       live-earth uninstall
 
-    Sources: goes-east (default), goes-west, goes-west-coast, sentinel
+    Sources: goes-east (default), goes-west, goes-west-coast, sentinel, sentinel-monterey
+    sentinel covers San Francisco. sentinel-monterey covers Pacific Grove and Monterey.
     goes-west-coast saves a fixed 6804x4419 crop as live-earth-preview.png.
     Other sources write live-earth-preview.jpg with a long edge of at least 5120 pixels.
     An explicit pixel size gives a full frame without a menu bar inset.
@@ -42,7 +43,8 @@ struct Command {
       switch option {
       case "--source" where [.preview, .install, .update].contains(action):
         guard let source = Source(rawValue: value) else {
-          throw LiveEarthError("Choose goes-east, goes-west, goes-west-coast or sentinel.")
+          throw LiveEarthError(
+            "Choose goes-east, goes-west, goes-west-coast, sentinel or sentinel-monterey.")
         }
         self.source = source
       case "--size" where action == .preview:

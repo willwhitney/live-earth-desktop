@@ -1,6 +1,6 @@
 # Live Earth Desktop
 
-A small Swift command-line tool that sets your Mac wallpaper to satellite imagery. Choose **GOES-East** for the Americas, **GOES-West** for the Pacific, **GOES West Coast** for regional weather, or **Sentinel-2** for a closer view of San Francisco Bay. All four presets have enough source detail for a 5120 × 2880 Studio Display XDR.
+A small Swift command-line tool that sets your Mac wallpaper to satellite imagery. Choose **GOES-East** for the Americas, **GOES-West** for the Pacific, **GOES West Coast** for regional weather, or **Sentinel-2** for a closer view of San Francisco Bay or the Monterey Peninsula. All five presets have enough source detail for a 5120 × 2880 Studio Display XDR.
 
 ![GOES-East wallpaper rendered by Live Earth Desktop](goes-east-preview.jpg)
 
@@ -32,7 +32,9 @@ This preset takes a **6,804 × 4,419** crop starting at pixel (9,580, 1,694) fro
 
 The tool saves the decoded pixels directly as a lossless PNG without resizing, padding, or JPEG recompression. All screens share that file. macOS scales it to fill each screen and may clip the edges on displays with a different aspect ratio. Omit `--size` and use a `.png` filename for custom output.
 
-## San Francisco with Sentinel-2
+## Sentinel-2
+
+### San Francisco
 
 ![San Francisco, the Golden Gate and Oakland on December 14, 2026](sentinel-preview.jpg)
 
@@ -44,11 +46,25 @@ swift run -c release live-earth update --source sentinel
 swift run -c release live-earth install --source sentinel
 ```
 
-The first command saves a preview and prints the capture time in UTC. The second changes the wallpaper once. The third installs automatic updates. No account or API key is needed.
+### Pacific Grove and Monterey
 
-The view is fixed on San Francisco. The tool fetches a 51.2 km square at 10 meters per pixel, providing 5120 × 5120 native pixels. A landscape Studio Display XDR shows 51.2 × 28.8 km with San Francisco near the center. The tool checks Earth Search every six hours. Actual passes are typically several days apart, and fog can keep the same view on screen longer.
+![Pacific Grove, Monterey and Carmel Bay on December 14, 2026](sentinel-monterey-preview.jpg)
 
-The tool checks the latest 12 catalog results for tile `10SEG`, newest first. It rejects incomplete scenes and uses the [Sentinel-2 classification mask](https://sentiwiki.copernicus.eu/web/s2-processing) to skip scenes with more than 90% cloud cover across the full 51.2 km square. Cirrus counts toward the limit. Cloud shadows do not. If no newer scene qualifies, the previous wallpaper stays in place. Only the required sections of the cloud mask and true-color image are downloaded.
+Contains modified Copernicus Sentinel data 2026. This view joins tiles `10SEF` and `10SFF` from the same satellite pass, with the Monterey Peninsula near the center.
+
+```sh
+swift run -c release live-earth preview --source sentinel-monterey --size 5120x2880 --output monterey.jpg
+swift run -c release live-earth update --source sentinel-monterey
+swift run -c release live-earth install --source sentinel-monterey
+```
+
+### How the views update
+
+For either preset, `preview` saves an image and prints the capture time in UTC, `update` changes the wallpaper once, and `install` enables automatic updates. No account or API key is needed.
+
+Each view starts with a 51.2 km square at 10 meters per pixel, providing 5120 × 5120 native pixels. A landscape Studio Display XDR shows 51.2 × 28.8 km. The tool checks Earth Search every six hours. Actual passes are typically several days apart, and fog can keep the same view on screen longer.
+
+The tool checks the latest catalog results, newest first, requesting 12 scenes for San Francisco (tile `10SEG`) or 24 for Monterey (two tiles per pass). It rejects incomplete scenes and uses the [Sentinel-2 classification mask](https://sentiwiki.copernicus.eu/web/s2-processing) to skip scenes with more than 90% cloud cover across the full 51.2 km square. Cirrus counts toward the limit. Cloud shadows do not. If no newer scene qualifies, the previous wallpaper stays in place. Only the required sections of the cloud mask and true-color image are downloaded.
 
 ## Install
 

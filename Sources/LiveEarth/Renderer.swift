@@ -52,18 +52,22 @@ struct Layout: Hashable {
 struct Renderer {
   static let cacheVersion = 4
   let image: CGImage
-  private enum Framing { case globe, fill, nativeCrop }
+  private enum Framing: Equatable {
+    case globe
+    case fill(Sentinel.Region)
+    case nativeCrop
+  }
   private let framing: Framing
 
   init(frame: Frame, source: Source, maximumSide: Int) throws {
-    if source == .sentinel {
-      try self.init(rgb: frame.data, width: SentinelRaster.Band.visual.width)
+    if let region = source.sentinelRegion {
+      try self.init(rgb: frame.data, width: SentinelRaster.Band.visual.width, region: region)
     } else {
       try self.init(jpeg: frame.data, maximumSide: maximumSide, crop: source.crop)
     }
   }
 
-  init(rgb: Data, width: Int) throws {
+  init(rgb: Data, width: Int, region: Sentinel.Region = .sanFrancisco) throws {
     guard rgb.count == width * width * 3,
       let provider = CGDataProvider(data: rgb as CFData),
       let image = CGImage(
@@ -73,7 +77,7 @@ struct Renderer {
         intent: .defaultIntent)
     else { throw LiveEarthError("Invalid Sentinel-2 true-color image.") }
     self.image = image
-    framing = .fill
+    framing = .fill(region)
   }
 
   init(jpeg: Data, maximumSide: Int, crop: CGRect? = nil) throws {
@@ -129,11 +133,11 @@ struct Renderer {
     context.setFillColor(gray: 0, alpha: 1)
     context.fill(CGRect(x: 0, y: 0, width: layout.width, height: layout.height))
     context.interpolationQuality = .high
-    if framing == .fill {
+    if case .fill(let region) = framing {
       let side = max(layout.width, layout.height)
-      // SF is 40% of the way down the expanded Sentinel window. Keep it
-      // near the center in landscape and clamp the crop on taller displays.
-      let y = max(layout.height - side, layout.height / 2 - side * 3 / 5)
+      // SF sits 40% down its square. The Monterey Peninsula is near the center.
+      let focusFromBottom = region == .sanFrancisco ? side * 3 / 5 : side / 2
+      let y = max(layout.height - side, layout.height / 2 - focusFromBottom)
       context.draw(
         image,
         in: CGRect(

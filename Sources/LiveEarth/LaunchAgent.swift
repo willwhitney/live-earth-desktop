@@ -10,7 +10,7 @@ struct LaunchAgent {
 
   func configuration(source: Source) throws -> Data {
     let schedule =
-      source == .sentinel
+      source.sentinelRegion != nil
       ? [0, 6, 12, 18].map { ["Hour": $0, "Minute": 0] }
       : stride(from: 0, to: 60, by: 10).map { ["Minute": $0] }
     let properties: [String: Any] = [

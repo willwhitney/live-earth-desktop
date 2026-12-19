@@ -2,8 +2,7 @@ import Foundation
 import zlib
 
 // A narrow reader for Earth Search's Sentinel-2 L2A cloud-optimized TIFFs.
-// Both resolutions use the same 11x11 tile grid. The 5K window spans six
-// columns, with half a tile trimmed from each side to keep SF centered.
+// Both resolutions use the same 11x11 grid of compressed blocks.
 struct SentinelRaster {
   enum Band {
     case visual, classification
@@ -12,10 +11,25 @@ struct SentinelRaster {
     var width: Int { side * 5 }
   }
 
-  let band: Band
+  struct Window {
+    let square: String
+    let firstRow: Int
+    let pixels: Range<Int>  // Horizontal extent in native 10 m pixels.
+
+    var columns: Range<Int> {
+      let side = Band.visual.side
+      return (pixels.lowerBound / side)..<((pixels.upperBound + side - 1) / side)
+    }
+
+    func pixels(for band: Band) -> Range<Int> {
+      let scale = Band.visual.side / band.side
+      return (pixels.lowerBound / scale)..<(pixels.upperBound / scale)
+    }
+  }
+
   let blocks: [[Range<Int>]]
 
-  init(header: Data, band: Band) throws {
+  init(header: Data, band: Band, window: Window) throws {
     let invalid = LiveEarthError("Unsupported Sentinel-2 TIFF layout.")
     // Classic little-endian TIFF. Read only the full-resolution directory.
     func integer(_ offset: Int, _ size: Int = 2) throws -> Int {
@@ -52,23 +66,22 @@ struct SentinelRaster {
     else { throw invalid }
     let offsets = try values(324, count: 121)
     let sizes = try values(325, count: 121)
-    // Tile 10SEG starts at UTM 10N (499980, 4200000). SF is near pixel (5100, 1900).
-    blocks = try (0..<5).map { row in
-      let ranges = try (2..<8).map { column in
+    blocks = try (window.firstRow..<(window.firstRow + 5)).map { row in
+      let ranges = try window.columns.map { column in
         let index = 11 * row + column
         guard (1...4_194_304).contains(sizes[index]) else { throw invalid }
         return offsets[index]..<(offsets[index] + sizes[index])
       }
       guard zip(ranges, ranges.dropFirst()).allSatisfy({ $0.upperBound <= $1.lowerBound }),
-        ranges[5].upperBound - ranges[0].lowerBound <= 26_000_000
+        let last = ranges.last, last.upperBound - ranges[0].lowerBound <= 26_000_000
       else { throw invalid }
       return ranges
     }
-    self.band = band
   }
 
-  static func read(_ url: URL, band: Band, session: URLSession) async throws -> Data {
-    func bytes(_ range: Range<Int>) async throws -> Data {
+  static func read(_ inputs: [(URL, Window)], band: Band, session: URLSession) async throws -> Data
+  {
+    func bytes(_ url: URL, _ range: Range<Int>) async throws -> Data {
       var request = URLRequest(
         url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45)
       let interval = "\(range.lowerBound)-\(range.upperBound - 1)"
@@ -82,30 +95,40 @@ struct SentinelRaster {
       return data
     }
 
-    let raster = try await SentinelRaster(header: bytes(0..<16384), band: band)
     var output = Data(count: band.width * band.width * band.channels)
-    for (row, blocks) in raster.blocks.enumerated() {
-      let start = blocks[0].lowerBound
-      let data = try await bytes(start..<blocks[5].upperBound)
-      for (column, range) in blocks.enumerated() {
-        let compressed = data[(range.lowerBound - start)..<(range.upperBound - start)]
-        let tile = try decode(compressed, side: band.side, channels: band.channels)
-        copy(
-          tile, row: row, column: column, side: band.side, channels: band.channels, into: &output)
+    var offset = 0
+    for (url, window) in inputs {
+      let raster = try await SentinelRaster(
+        header: bytes(url, 0..<16384), band: band, window: window)
+      let pixels = window.pixels(for: band)
+      let destination = offset..<(offset + pixels.count)
+      for (row, blocks) in raster.blocks.enumerated() {
+        let start = blocks[0].lowerBound
+        let data = try await bytes(url, start..<blocks[blocks.count - 1].upperBound)
+        for (column, range) in zip(window.columns, blocks) {
+          let compressed = data[(range.lowerBound - start)..<(range.upperBound - start)]
+          let tile = try decode(compressed, side: band.side, channels: band.channels)
+          let x = offset + column * band.side - pixels.lowerBound
+          copy(
+            tile, row: row, x: x, clippedTo: destination, side: band.side,
+            channels: band.channels, into: &output)
+        }
       }
+      offset = destination.upperBound
     }
     return output
   }
 
   static func copy(
-    _ tile: [UInt8], row: Int, column: Int, side: Int, channels: Int, into output: inout Data
+    _ tile: [UInt8], row: Int, x: Int, clippedTo destination: Range<Int>,
+    side: Int, channels: Int, into output: inout Data
   ) {
+    let visible = (x..<(x + side)).clamped(to: destination)
     let stride = side * channels
-    let skip = column == 0 ? stride / 2 : 0
-    let count = column == 0 || column == 5 ? stride / 2 : stride
-    let x = max(0, column * stride - stride / 2)
+    let skip = (visible.lowerBound - x) * channels
+    let count = visible.count * channels
     for line in 0..<side {
-      let destination = (row * side + line) * 5 * stride + x
+      let destination = (row * side + line) * 5 * stride + visible.lowerBound * channels
       let source = line * stride + skip
       output.replaceSubrange(
         destination..<(destination + count), with: tile[source..<(source + count)])

@@ -106,24 +106,19 @@ func sentinelCommandAndSchedule(source: Source) throws {
   #expect(reused == nil)
 }
 
-@Test func localCloudMask() {
-  var mask = Data(repeating: 6, count: 100)
-  #expect(Sentinel.isClear(mask, width: 10))
-  #expect(!Sentinel.isClear(mask, width: 8))
-  mask[0] = 0
-  #expect(!Sentinel.isClear(mask, width: 10))
-  mask[0] = 1
-  #expect(!Sentinel.isClear(mask, width: 10))
-  for cloud in [UInt8(8), 9, 10] {
-    // The center is fully clouded. The last row is cloud shadow.
-    mask = Data(repeating: cloud, count: 90) + Data(repeating: 3, count: 10)
-    #expect(Sentinel.isClear(mask, width: 10))
-    mask[90] = cloud
-    #expect(!Sentinel.isClear(mask, width: 10))
-  }
+@Test func sentinelCoverage() {
+  #expect(Sentinel.isComplete(Data([6, 8, 9, 10]), width: 2))
+  #expect(!Sentinel.isComplete(Data([6, 8, 9]), width: 2))
+  #expect(!Sentinel.isComplete(Data([6, 8, 9, 0]), width: 2))
+  #expect(!Sentinel.isComplete(Data([6, 8, 9, 1]), width: 2))
 }
 
-@Test func newestClearSceneAndReuse() async throws {
+@Test(arguments: [UInt8(8), 9, 10])
+func acceptsFullCloudCover(classification: UInt8) {
+  #expect(Sentinel.isComplete(Data(repeating: classification, count: 4), width: 2))
+}
+
+@Test func newestCompleteSceneAndReuse() async throws {
   func scene(_ day: String, tile: String = "10SEG") -> Sentinel.Scene {
     .init(
       id: "S2B_\(tile)_202612\(day)_0_L2A", properties: .init(datetime: "2026-12-\(day)T19:00:00Z"),

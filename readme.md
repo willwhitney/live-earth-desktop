@@ -28,7 +28,7 @@ swift run -c release live-earth update --source sf-best
 swift run -c release live-earth install --source sf-best
 ```
 
-The installed preset checks every ten minutes. It uses `sentinel` when a complete San Francisco scene was captured within the past 24 hours and has at most 90% cloud cover. The window starts at satellite capture time. Downloading or reusing an image doesn’t reset it. If Sentinel is unavailable, a cached qualifying image can still be used until it expires. Otherwise the preset uses `goes-west-california`.
+The installed preset checks every ten minutes. It uses `sentinel` when a complete San Francisco scene was captured within the past 24 hours, regardless of cloud cover. The window starts at satellite capture time. Downloading or reusing an image doesn’t reset it. If Sentinel is unavailable, a cached qualifying image can still be used until it expires. Otherwise the preset uses `goes-west-california`.
 
 The preview prints which source it selected and always writes a 5120 × 2880 PNG. Desktop updates use the selected preset’s usual framing on each display.
 
@@ -94,9 +94,9 @@ swift run -c release live-earth install --source sentinel-monterey
 
 For either preset, `preview` saves an image and prints the capture time in UTC, `update` changes the wallpaper once, and `install` enables automatic updates. No account or API key is needed.
 
-Each view starts with a 51.2 km square at 10 meters per pixel, providing 5120 × 5120 native pixels. A landscape Studio Display XDR shows 51.2 × 28.8 km. The tool checks Earth Search every six hours. Actual passes are typically several days apart, and fog can keep the same view on screen longer.
+Each view starts with a 51.2 km square at 10 meters per pixel, providing 5120 × 5120 native pixels. A landscape Studio Display XDR shows 51.2 × 28.8 km. The tool checks Earth Search every six hours. Actual passes are typically several days apart.
 
-The tool checks the latest catalog results, newest first, requesting 12 scenes for San Francisco (tile `10SEG`) or 24 for Monterey (two tiles per pass). It rejects incomplete scenes and uses the [Sentinel-2 classification mask](https://sentiwiki.copernicus.eu/web/s2-processing) to skip scenes with more than 90% cloud cover across the full 51.2 km square. Cirrus counts toward the limit. Cloud shadows do not. If no newer scene qualifies, the previous wallpaper stays in place. Only the required sections of the cloud mask and true-color image are downloaded.
+The tool checks the latest catalog results, newest first, requesting 12 scenes for San Francisco (tile `10SEG`) or 24 for Monterey (two tiles per pass). It uses the newest complete scene, even if clouds cover the entire view. The [Sentinel-2 classification mask](https://sentiwiki.copernicus.eu/web/s2-processing) is used only to reject scenes with missing, saturated, or defective pixels in the 51.2 km square. If no newer complete scene is available, the previous wallpaper stays in place. Only the required sections of the mask and true-color image are downloaded.
 
 ## Install
 

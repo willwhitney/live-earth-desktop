@@ -21,7 +21,7 @@ import Testing
   #expect(times == stride(from: 0, to: 60, by: 10).map { ["Minute": $0] })
 }
 
-@Test func sfBestFiltersBeforeReadingCloudMasks() async throws {
+@Test func sfBestChecksAgeBeforeCoverage() async throws {
   let now = try #require(Sentinel.captureDate("2026-12-15T19:00:00Z"))
   let dates = [
     "2026-12-15T19:00:01Z", "2026-12-15T18:00:00.123456Z",
@@ -35,7 +35,7 @@ import Testing
     scenes, region: .sanFrancisco, after: nil, capturedDuring: now.addingTimeInterval(-86400)...now
   ) { pass in
     checked.append(pass.captured)
-    return pass.captured != dates[1]  // The newer scene is too cloudy.
+    return pass.captured != dates[1]  // The newer scene is incomplete.
   }
   #expect(checked == [dates[1], dates[2]])
   #expect(pass?.captured == dates[2])

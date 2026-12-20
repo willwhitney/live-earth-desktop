@@ -58,19 +58,11 @@ struct Sentinel {
     }
   }
 
-  // Measure cloud cover across the full wallpaper window using the 20 m mask.
-  static func isClear(_ mask: Data, width: Int = SentinelRaster.Band.classification.width) -> Bool {
-    guard mask.count == width * width, width > 0 else { return false }
-    var clouds = 0
-    for value in mask {
-      switch value {
-      case 0, 1: return false  // no data or defective pixel
-      case 8, 9, 10:  // medium/high probability cloud or cirrus
-        clouds += 1
-      default: break
-      }
-    }
-    return clouds * 10 <= mask.count * 9
+  static func isComplete(_ mask: Data, width: Int = SentinelRaster.Band.classification.width)
+    -> Bool
+  {
+    // Only reject missing data (0) and saturated or defective pixels (1).
+    width > 0 && mask.count == width * width && mask.allSatisfy { $0 > 1 }
   }
 
   struct Pass {
@@ -96,7 +88,7 @@ struct Sentinel {
   static func select(
     _ scenes: [Scene], region: Region, after previous: String?,
     capturedDuring window: ClosedRange<Date>? = nil,
-    clear: (Pass) async throws -> Bool
+    complete: (Pass) async throws -> Bool
   ) async throws -> Pass? {
     let windows = region.windows
     let candidates = scenes.filter { $0.id.contains("_10S\(windows[0].square)_") }
@@ -121,10 +113,10 @@ struct Sentinel {
       }
       guard parts.count == windows.count else { continue }
       let pass = Pass(captured: scene.properties.datetime, parts: parts)
-      if try await clear(pass) { return pass }
+      if try await complete(pass) { return pass }
     }
     if previous != nil || window != nil { return nil }
-    throw LiveEarthError("No complete, sufficiently clear scene in the latest Sentinel-2 passes.")
+    throw LiveEarthError("No complete scene in the latest Sentinel-2 passes.")
   }
 
   static func fetch(
@@ -142,7 +134,7 @@ struct Sentinel {
       result.features, region: region, after: previous?.captured, capturedDuring: window
     ) {
       pass in
-      try await isClear(pass.read(.classification, session: session))
+      try await isComplete(pass.read(.classification, session: session))
     }
     guard let selected else { return nil }
     let rgb = try await selected.read(.visual, session: session)

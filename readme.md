@@ -120,7 +120,7 @@ swift run -c release live-earth install --source goes-west
 
 Installation registers a per-user LaunchAgent with macOS. It runs the updater immediately, at login, and every ten minutes for GOES and `sf-best`, or at midnight, 6 am, noon and 6 pm local time for Sentinel-2. If the Mac sleeps through a scheduled check, macOS runs it once on wake.
 
-Each run updates every regular desktop Space on each connected display, including inactive desktops, then exits. Full-screen app Spaces are skipped. You don’t need to enable **Show on all Spaces**. Live Earth sets each desktop separately, so the switch in System Settings can stay off.
+Each run updates every regular desktop Space on each connected display, including inactive desktops, then exits. Live Earth also updates the leftmost Space if it contains a full-screen app. This lets macOS refresh the display and system wallpaper defaults, which can affect the Lock Screen. Other full-screen apps are skipped. You don’t need to enable **Show on all Spaces**.
 
 Live Earth loads two private macOS frameworks, SkyLight and WallpaperServices, at runtime. If macOS changes these interfaces or a display’s Spaces can’t be updated, Live Earth falls back to the public AppKit API for the visible desktop on that display. No process watches for Space changes or restarts WallpaperAgent. New desktops and newly connected displays pick up the wallpaper on the next successful update, even when the satellite image is unchanged.
 

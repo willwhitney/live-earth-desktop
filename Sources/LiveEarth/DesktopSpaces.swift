@@ -58,13 +58,15 @@ struct DesktopSpaces {
     var seen = Set<String>()
     var failed = false
     var changed = false
-    for space in spaces {
-      // Type 0 is a regular desktop. The first desktop can have an empty UUID.
+    for (index, space) in spaces.enumerated() {
       guard let type = space["type"] as? Int else {
         failed = true
         continue
       }
-      guard type == 0 else { continue }
+      // macOS derives wallpaper defaults from the leftmost Space, even when
+      // it's a full-screen app (type 4). Other full-screen apps stay untouched.
+      guard type == 0 || (index == 0 && type == 4) else { continue }
+      // The first regular desktop can have an empty UUID.
       guard let id = space["uuid"] as? String else {
         failed = true
         continue

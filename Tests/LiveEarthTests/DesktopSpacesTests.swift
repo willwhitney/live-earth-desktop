@@ -61,6 +61,29 @@ private final class TestSpaces: SpaceService {
   #expect(service.writes == ["1:other", "2:external", "1:new"])
 }
 
+@Test @MainActor func refreshesDefaultsWhenTheLeftmostSpaceIsFullScreen() throws {
+  let service = TestSpaces()
+  let desktops = DesktopSpaces(service: service)
+  let url = URL(fileURLWithPath: "/current.png")
+  service.images[""] = url
+  service.images["left"] = URL(fileURLWithPath: "/stale.jpg")
+  service.managedDisplays = [
+    [
+      "Display Identifier": "A",
+      "Spaces": [
+        ["type": 4, "uuid": "left"], ["type": 0, "uuid": ""],
+        ["type": 4, "uuid": "otherApp"], ["type": 0, "uuid": "desktop"],
+      ],
+    ]
+  ]
+  for _ in 0..<2 {
+    try desktops.apply(url, displayID: 1, identifier: "A") { Issue.record("Unexpected fallback") }
+  }
+  #expect(service.writes == ["1:left", "1:desktop"])
+  #expect(service.images == ["left": url, "": url, "desktop": url])
+  #expect(!service.reads.contains("1:otherApp"))
+}
+
 @Test @MainActor func fallsBackForUnavailableOrUnknownSpaces() throws {
   let url = URL(fileURLWithPath: "/image.jpg")
   let service = TestSpaces()
@@ -71,7 +94,7 @@ private final class TestSpaces: SpaceService {
     [], ["unexpected"],
     [["Display Identifier": "B", "Spaces": [["type": 0, "uuid": "elsewhere"]]]],
     [["Display Identifier": "A", "Spaces": [["type": 0]]]],
-    [["Display Identifier": "A", "Spaces": [["type": 4, "uuid": "fullscreen"]]]],
+    [["Display Identifier": "A", "Spaces": [["type": 99, "uuid": "unknown"]]]],
   ]
   for list in lists {
     service.managedDisplays = list

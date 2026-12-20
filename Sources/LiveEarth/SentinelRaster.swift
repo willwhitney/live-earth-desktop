@@ -5,9 +5,9 @@ import zlib
 // Both resolutions use the same 11x11 grid of compressed blocks.
 struct SentinelRaster {
   enum Band {
-    case visual, classification
-    var side: Int { self == .visual ? 1024 : 512 }
-    var channels: Int { self == .visual ? 3 : 1 }
+    case reflectance, classification
+    var side: Int { self == .reflectance ? 1024 : 512 }
+    var bits: Int { self == .reflectance ? 16 : 8 }
     var width: Int { side * 5 }
   }
 
@@ -17,12 +17,12 @@ struct SentinelRaster {
     let pixels: Range<Int>  // Horizontal extent in native 10 m pixels.
 
     var columns: Range<Int> {
-      let side = Band.visual.side
+      let side = Band.reflectance.side
       return (pixels.lowerBound / side)..<((pixels.upperBound + side - 1) / side)
     }
 
     func pixels(for band: Band) -> Range<Int> {
-      let scale = Band.visual.side / band.side
+      let scale = Band.reflectance.side / band.side
       return (pixels.lowerBound / scale)..<(pixels.upperBound / scale)
     }
   }
@@ -54,16 +54,15 @@ struct SentinelRaster {
       let start = count * size <= 4 ? entry + 8 : try integer(entry + 8, 4)
       return try (0..<count).map { try integer(start + $0 * size, size) }
     }
-    let dimension = band == .visual ? 10980 : 5490
+    let dimension = band == .reflectance ? 10980 : 5490
     let expected = [
-      256: dimension, 257: dimension, 259: 8, 262: band == .visual ? 2 : 1,
-      277: band.channels, 284: 1, 317: 2, 322: band.side, 323: band.side,
+      256: dimension, 257: dimension, 258: band.bits, 259: 8, 262: 1,
+      277: 1, 284: 1, 317: 2, 322: band.side, 323: band.side,
     ]
     for (tag, value) in expected {
       guard try values(tag) == [value] else { throw invalid }
     }
-    guard try values(258, count: band.channels) == Array(repeating: 8, count: band.channels)
-    else { throw invalid }
+    if tags[339] != nil, try values(339) != [1] { throw invalid }
     let offsets = try values(324, count: 121)
     let sizes = try values(325, count: 121)
     blocks = try (window.firstRow..<(window.firstRow + 5)).map { row in
@@ -79,8 +78,13 @@ struct SentinelRaster {
     }
   }
 
-  static func read(_ inputs: [(URL, Window)], band: Band, session: URLSession) async throws -> Data
-  {
+  static func read<Sample: FixedWidthInteger & UnsignedInteger>(
+    _ inputs: [(url: URL, window: Window, bias: Sample)], band: Band, session: URLSession
+  ) async throws -> [Sample] {
+    guard Sample.bitWidth == band.bits,
+      inputs.reduce(0, { $0 + $1.window.pixels(for: band).count }) == band.width
+    else { throw LiveEarthError("Invalid Sentinel-2 band layout.") }
+
     func bytes(_ url: URL, _ range: Range<Int>) async throws -> Data {
       var request = URLRequest(
         url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45)
@@ -95,9 +99,9 @@ struct SentinelRaster {
       return data
     }
 
-    var output = Data(count: band.width * band.width * band.channels)
+    var output = [Sample](repeating: 0, count: band.width * band.width)
     var offset = 0
-    for (url, window) in inputs {
+    for (url, window, bias) in inputs {
       let raster = try await SentinelRaster(
         header: bytes(url, 0..<16384), band: band, window: window)
       let pixels = window.pixels(for: band)
@@ -107,11 +111,13 @@ struct SentinelRaster {
         let data = try await bytes(url, start..<blocks[blocks.count - 1].upperBound)
         for (column, range) in zip(window.columns, blocks) {
           let compressed = data[(range.lowerBound - start)..<(range.upperBound - start)]
-          let tile = try decode(compressed, side: band.side, channels: band.channels)
+          var tile: [Sample] = try decode(compressed, side: band.side)
+          if bias != 0 {
+            for i in tile.indices { tile[i] = max(tile[i], bias) - bias }
+          }
           let x = offset + column * band.side - pixels.lowerBound
           copy(
-            tile, row: row, x: x, clippedTo: destination, side: band.side,
-            channels: band.channels, into: &output)
+            tile, row: row, x: x, clippedTo: destination, side: band.side, into: &output)
         }
       }
       offset = destination.upperBound
@@ -119,37 +125,41 @@ struct SentinelRaster {
     return output
   }
 
-  static func copy(
-    _ tile: [UInt8], row: Int, x: Int, clippedTo destination: Range<Int>,
-    side: Int, channels: Int, into output: inout Data
+  static func copy<Sample>(
+    _ tile: [Sample], row: Int, x: Int, clippedTo destination: Range<Int>,
+    side: Int, into output: inout [Sample]
   ) {
     let visible = (x..<(x + side)).clamped(to: destination)
-    let stride = side * channels
-    let skip = (visible.lowerBound - x) * channels
-    let count = visible.count * channels
     for line in 0..<side {
-      let destination = (row * side + line) * 5 * stride + visible.lowerBound * channels
-      let source = line * stride + skip
+      let start = (row * side + line) * 5 * side + visible.lowerBound
+      let source = line * side + visible.lowerBound - x
       output.replaceSubrange(
-        destination..<(destination + count), with: tile[source..<(source + count)])
+        start..<(start + visible.count), with: tile[source..<(source + visible.count)])
     }
   }
 
-  static func decode(_ compressed: Data, side: Int, channels: Int) throws -> [UInt8] {
-    let stride = side * channels
-    var tile = [UInt8](repeating: 0, count: side * stride)
-    var size = uLongf(tile.count)
-    let status = compressed.withUnsafeBytes { buffer in
-      uncompress(
-        &tile, &size, buffer.bindMemory(to: UInt8.self).baseAddress, uLong(compressed.count))
+  static func decode<Sample: FixedWidthInteger & UnsignedInteger>(
+    _ compressed: Data, side: Int
+  ) throws -> [Sample] {
+    var tile = [Sample](repeating: 0, count: side * side)
+    let byteCount = tile.count * MemoryLayout<Sample>.stride
+    var size = uLongf(byteCount)
+    let status = compressed.withUnsafeBytes { input in
+      tile.withUnsafeMutableBytes { output in
+        uncompress(
+          output.bindMemory(to: UInt8.self).baseAddress, &size,
+          input.bindMemory(to: UInt8.self).baseAddress, uLong(input.count))
+      }
     }
-    guard status == Z_OK, size == tile.count else {
+    guard status == Z_OK, size == byteCount else {
       throw LiveEarthError("Corrupt Sentinel-2 image block.")
     }
-    // Undo horizontal differencing independently for each channel and scan line.
+    // TIFF predictor 2 differences whole little-endian samples, resetting each row.
     for row in 0..<side {
-      for i in (row * stride + channels)..<((row + 1) * stride) {
-        tile[i] &+= tile[i - channels]
+      let start = row * side
+      tile[start] = Sample(littleEndian: tile[start])
+      for i in (start + 1)..<(start + side) {
+        tile[i] = Sample(littleEndian: tile[i]) &+ tile[i - 1]
       }
     }
     return tile

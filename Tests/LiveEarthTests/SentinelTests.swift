@@ -23,60 +23,47 @@ func sentinelCommandAndSchedule(source: Source) throws {
 }
 
 @Test func sentinelTileWindow() {
-  #expect(SentinelRaster.Band.visual.width == 5120)
+  #expect(SentinelRaster.Band.reflectance.width == 5120)
   #expect(SentinelRaster.Band.classification.width == 2560)
-  for channels in [1, 3] {
-    // Tiny two-pixel tiles make both half-tile edges and every seam visible.
-    var output = Data(count: 100 * channels)
-    for row in 0..<5 {
-      for column in 0..<6 {
-        let tile = (0..<4).flatMap { pixel in
-          let value = (2 * row + pixel / 2) * 12 + column * 2 + pixel % 2
-          return Array(repeating: UInt8(value), count: channels)
-        }
-        SentinelRaster.copy(
-          tile, row: row, x: column * 2 - 1, clippedTo: 0..<10, side: 2, channels: channels,
-          into: &output)
+  // Tiny two-pixel tiles make both half-tile edges and every seam visible.
+  var output = [UInt16](repeating: 0, count: 100)
+  for row in 0..<5 {
+    for column in 0..<6 {
+      let tile = (0..<4).map { pixel in
+        UInt16(1000 + (2 * row + pixel / 2) * 12 + column * 2 + pixel % 2)
       }
+      SentinelRaster.copy(
+        tile, row: row, x: column * 2 - 1, clippedTo: 0..<10, side: 2, into: &output)
     }
-    for i in 0..<100 {
-      let expected = UInt8(i / 10 * 12 + i % 10 + 1)
-      #expect(output[(i * channels)..<((i + 1) * channels)].allSatisfy { $0 == expected })
-    }
+  }
+  for i in 0..<100 {
+    #expect(output[i] == UInt16(1000 + i / 10 * 12 + i % 10 + 1))
   }
 }
 
 @Test func montereyTileJoin() {
   let windows = Sentinel.Region.monterey.windows
-  for band in [SentinelRaster.Band.visual, .classification] {
+  for band in [SentinelRaster.Band.reflectance, .classification] {
     let west = windows[0].pixels(for: band)
     let east = windows[1].pixels(for: band)
-    let resolution = band == .visual ? 10 : 20
+    let resolution = band == .reflectance ? 10 : 20
     #expect(499980 + west.upperBound * resolution == 600000 + east.lowerBound * resolution)
     #expect(west.count + east.count == band.width)
     #expect(windows[0].firstRow == windows[1].firstRow)
 
     // The first eastern block overlaps western pixels. Preserve the western side
     // and verify every column through the cropped final block in both bands.
-    let stride = band.width * band.channels
-    var output = Data(repeating: 255, count: stride * band.side)
+    var output = [UInt16](repeating: .max, count: band.width * band.side)
     for column in windows[1].columns {
-      let line = (0..<band.side).flatMap { x in
-        Array(repeating: UInt8((column * band.side + x) % 251), count: band.channels)
-      }
+      let line = (0..<band.side).map { UInt16(column * band.side + $0) }
       let tile = Array(repeating: line, count: band.side).flatMap { $0 }
       SentinelRaster.copy(
         tile, row: 0, x: west.count + column * band.side - east.lowerBound,
-        clippedTo: west.count..<band.width, side: band.side, channels: band.channels, into: &output)
+        clippedTo: west.count..<band.width, side: band.side, into: &output)
     }
-    let expected =
-      Data(repeating: 255, count: west.count * band.channels)
-      + Data(
-        east.flatMap {
-          Array(repeating: UInt8($0 % 251), count: band.channels)
-        })
-    #expect(output.prefix(stride) == expected)
-    #expect(output.suffix(stride) == expected)
+    let expected = [UInt16](repeating: .max, count: west.count) + east.map { UInt16($0) }
+    #expect(output.prefix(band.width).elementsEqual(expected))
+    #expect(output.suffix(band.width).elementsEqual(expected))
   }
 }
 
@@ -107,15 +94,15 @@ func sentinelCommandAndSchedule(source: Source) throws {
 }
 
 @Test func sentinelCoverage() {
-  #expect(Sentinel.isComplete(Data([6, 8, 9, 10]), width: 2))
-  #expect(!Sentinel.isComplete(Data([6, 8, 9]), width: 2))
-  #expect(!Sentinel.isComplete(Data([6, 8, 9, 0]), width: 2))
-  #expect(!Sentinel.isComplete(Data([6, 8, 9, 1]), width: 2))
+  #expect(Sentinel.isComplete([6, 8, 9, 10], width: 2))
+  #expect(!Sentinel.isComplete([6, 8, 9], width: 2))
+  #expect(!Sentinel.isComplete([6, 8, 9, 0], width: 2))
+  #expect(!Sentinel.isComplete([6, 8, 9, 1], width: 2))
 }
 
 @Test(arguments: [UInt8(8), 9, 10])
 func acceptsFullCloudCover(classification: UInt8) {
-  #expect(Sentinel.isComplete(Data(repeating: classification, count: 4), width: 2))
+  #expect(Sentinel.isComplete(Array(repeating: classification, count: 4), width: 2))
 }
 
 @Test func newestCompleteSceneAndReuse() async throws {
@@ -150,17 +137,48 @@ func acceptsFullCloudCover(classification: UInt8) {
   ] {
     #expect(throws: LiveEarthError.self) {
       try SentinelRaster(
-        header: header, band: .visual, window: Sentinel.Region.sanFrancisco.windows[0])
+        header: header, band: .reflectance, window: Sentinel.Region.sanFrancisco.windows[0])
     }
   }
-  // Two RGB rows encoded with horizontal differencing and DEFLATE.
-  let block = Data([
-    120, 156, 251, 197, 196, 194, 245, 159, 153, 149, 141, 157, 153, 137, 17, 0, 20, 207, 2, 37,
-  ])
-  let decoded = try SentinelRaster.decode(block, side: 2, channels: 3)
-  #expect(decoded == [250, 2, 4, 4, 1, 7, 5, 6, 7, 8, 8, 8])
+  // Two rows per block. Check byte carry, unsigned wraparound and row resets.
+  let mask = Data([120, 156, 251, 197, 197, 202, 12, 0, 4, 23, 1, 13])
+  let classes: [UInt8] = try SentinelRaster.decode(mask, side: 2)
+  #expect(classes == [250, 4, 5, 8])
+  let block = Data([120, 156, 251, 197, 192, 197, 192, 200, 242, 239, 63, 0, 11, 31, 3, 7])
+  let samples: [UInt16] = try SentinelRaster.decode(block, side: 2)
+  #expect(samples == [250, 260, 1025, 1023])
   #expect(throws: LiveEarthError.self) {
-    try SentinelRaster.decode(block.dropLast(), side: 2, channels: 3)
+    try SentinelRaster.decode(block.dropLast(), side: 2) as [UInt16]
+  }
+}
+
+@Test func sentinelCalibration() throws {
+  let json = #"""
+    {"id":"S2C_10SEG_20261219_0_L2A",
+     "properties":{"datetime":"2026-12-19T19:04:10Z","earthsearch:boa_offset_applied":true},
+     "assets":{"red":{"href":"https://example.org/B04.tif",
+                       "raster:bands":[{"scale":0.0001,"offset":-0.1}]}}}
+    """#
+  let scene = try JSONDecoder().decode(Sentinel.Scene.self, from: Data(json.utf8))
+  let red = try #require(scene.assets["red"])
+  #expect(try red.bias(offsetApplied: scene.properties.offsetApplied) == 0)
+  #expect(try red.bias(offsetApplied: false) == 1000)
+}
+
+@Test func sentinelOptimizedTrueColor() throws {
+  // Reference RGB values from Copernicus Browser's optimized True Color script.
+  let rgb = try SentinelColor.render(
+    red: [0, 1, 500, 3500, 2500, 4000, 6000, 10000, 30000],
+    green: [0, 5, 1100, 200, 2500, 4000, 6000, 10000, 32000],
+    blue: [0, 10, 2400, 700, 2500, 4000, 6000, 10000, 65535])
+  #expect(
+    rgb
+      == Data([
+        0, 0, 0, 0, 1, 2, 75, 140, 196, 219, 0, 105,
+        191, 191, 191, 215, 215, 215, 230, 230, 230, 244, 244, 244, 255, 255, 255,
+      ]))
+  #expect(throws: LiveEarthError.self) {
+    try SentinelColor.render(red: [0], green: [], blue: [0])
   }
 }
 

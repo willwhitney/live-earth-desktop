@@ -37,28 +37,58 @@ struct Sentinel {
     struct Properties: Decodable {
       let datetime: String
       var datatake: String? = nil
+      var offsetApplied: Bool? = nil
 
       enum CodingKeys: String, CodingKey {
         case datetime
         case datatake = "s2:datatake_id"
+        case offsetApplied = "earthsearch:boa_offset_applied"
       }
     }
-    struct Asset: Decodable { let href: URL }
+    struct Asset: Decodable {
+      struct Calibration: Decodable {
+        let scale: Double?
+        let offset: Double?
+      }
+      let href: URL
+      let bands: [Calibration]?
+
+      enum CodingKeys: String, CodingKey {
+        case href
+        case bands = "raster:bands"
+      }
+
+      // Earth Search can list the ESA offset even on already harmonized pixels.
+      func bias(offsetApplied: Bool?) throws -> UInt16 {
+        guard let band = bands?.first, band.scale == 0.0001 else {
+          throw LiveEarthError("Unsupported Sentinel-2 reflectance scale.")
+        }
+        if offsetApplied == true || (band.offset ?? 0) == 0 { return 0 }
+        guard band.offset == -0.1 else {
+          throw LiveEarthError("Unsupported Sentinel-2 reflectance offset.")
+        }
+        return 1000
+      }
+    }
     let id: String
     let properties: Properties
     let assets: [String: Asset]
 
-    func asset(_ name: String, square: String) throws -> URL {
-      guard let url = assets[name]?.href, url.scheme == "https",
+    func asset(_ name: String, square: String) throws -> Asset {
+      guard let asset = assets[name] else {
+        throw LiveEarthError("Missing Sentinel-2 asset \(name).")
+      }
+      let url = asset.href
+      guard url.scheme == "https",
         url.host == "sentinel-cogs.s3.us-west-2.amazonaws.com",
         url.path.hasPrefix("/sentinel-s2-l2a-cogs/10/S/\(square)/"),
         url.deletingLastPathComponent().lastPathComponent == id
       else { throw LiveEarthError("Missing or unexpected Sentinel-2 asset for \(id).") }
-      return url
+      return asset
     }
   }
 
-  static func isComplete(_ mask: Data, width: Int = SentinelRaster.Band.classification.width)
+  static func isComplete(_ mask: [UInt8], width: Int = SentinelRaster.Band.classification.width)
     -> Bool
   {
     // Only reject missing data (0) and saturated or defective pixels (1).
@@ -69,11 +99,27 @@ struct Sentinel {
     let captured: String
     let parts: [(scene: Scene, window: SentinelRaster.Window)]
 
-    func read(_ band: SentinelRaster.Band, session: URLSession) async throws -> Data {
+    func hasCoverage(session: URLSession) async throws -> Bool {
       let inputs = try parts.map { scene, window in
-        (try scene.asset(band == .visual ? "visual" : "scl", square: window.square), window)
+        (try scene.asset("scl", square: window.square).href, window, UInt8(0))
       }
-      return try await SentinelRaster.read(inputs, band: band, session: session)
+      return try await isComplete(
+        SentinelRaster.read(inputs, band: .classification, session: session))
+    }
+
+    func reflectance(_ channel: String, session: URLSession) async throws -> [UInt16] {
+      let inputs = try parts.map { scene, window in
+        let asset = try scene.asset(channel, square: window.square)
+        return (asset.href, window, try asset.bias(offsetApplied: scene.properties.offsetApplied))
+      }
+      return try await SentinelRaster.read(inputs, band: .reflectance, session: session)
+    }
+
+    func trueColor(session: URLSession) async throws -> Data {
+      async let red = reflectance("red", session: session)
+      async let green = reflectance("green", session: session)
+      async let blue = reflectance("blue", session: session)
+      return try await SentinelColor.render(red: red, green: green, blue: blue)
     }
   }
 
@@ -134,10 +180,10 @@ struct Sentinel {
       result.features, region: region, after: previous?.captured, capturedDuring: window
     ) {
       pass in
-      try await isComplete(pass.read(.classification, session: session))
+      try await pass.hasCoverage(session: session)
     }
     guard let selected else { return nil }
-    let rgb = try await selected.read(.visual, session: session)
+    let rgb = try await selected.trueColor(session: session)
     return Frame(
       data: rgb,
       validators: Validators(etag: nil, lastModified: nil, captured: selected.captured))

@@ -50,7 +50,7 @@ struct Layout: Hashable {
 }
 
 struct Renderer {
-  static let cacheVersion = 4
+  static let cacheVersion = 5
   let image: CGImage
   private enum Framing: Equatable {
     case globe
@@ -61,7 +61,7 @@ struct Renderer {
 
   init(frame: Frame, source: Source, maximumSide: Int) throws {
     if let region = source.sentinelRegion {
-      try self.init(rgb: frame.data, width: SentinelRaster.Band.visual.width, region: region)
+      try self.init(rgb: frame.data, width: SentinelRaster.Band.reflectance.width, region: region)
     } else {
       try self.init(jpeg: frame.data, maximumSide: maximumSide, crop: source.crop)
     }

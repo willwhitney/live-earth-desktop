@@ -82,7 +82,7 @@ import Testing
   ) {
     request in
     #expect(request.source == .sentinel)
-    let side = SentinelRaster.Band.visual.width
+    let side = SentinelRaster.Band.reflectance.width
     return Frame(
       data: Data(repeating: 128, count: side * side * 3),
       validators: .init(etag: nil, lastModified: nil, captured: capture))

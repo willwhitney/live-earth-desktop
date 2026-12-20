@@ -90,13 +90,19 @@ swift run -c release live-earth update --source sentinel-monterey
 swift run -c release live-earth install --source sentinel-monterey
 ```
 
+### How the views are rendered
+
+Both Sentinel presets and the Sentinel view in `sf-best` use the 16-bit Level-2A surface reflectance bands for red (B04), green (B03), and blue (B02). The renderer follows [Copernicus Browser’s optimized True Color algorithm](https://custom-scripts.sentinel-hub.com/sentinel-2/l2a_optimized/). It compresses bright highlights before converting to 8-bit sRGB, preserving detail in clouds that can appear solid white in the pre-rendered true-color image.
+
+Only the required sections of each band and the classification mask are downloaded. Fetching three bands uses more bandwidth for each new scene. Unchanged scenes reuse the existing wallpaper.
+
 ### How the views update
 
 For either preset, `preview` saves an image and prints the capture time in UTC, `update` changes the wallpaper once, and `install` enables automatic updates. No account or API key is needed.
 
 Each view starts with a 51.2 km square at 10 meters per pixel, providing 5120 × 5120 native pixels. A landscape Studio Display XDR shows 51.2 × 28.8 km. The tool checks Earth Search every six hours. Actual passes are typically several days apart.
 
-The tool checks the latest catalog results, newest first, requesting 12 scenes for San Francisco (tile `10SEG`) or 24 for Monterey (two tiles per pass). It uses the newest complete scene, even if clouds cover the entire view. The [Sentinel-2 classification mask](https://sentiwiki.copernicus.eu/web/s2-processing) is used only to reject scenes with missing, saturated, or defective pixels in the 51.2 km square. If no newer complete scene is available, the previous wallpaper stays in place. Only the required sections of the mask and true-color image are downloaded.
+The tool checks the latest catalog results, newest first, requesting 12 scenes for San Francisco (tile `10SEG`) or 24 for Monterey (two tiles per pass). It uses the newest complete scene, even if clouds cover the entire view. The [Sentinel-2 classification mask](https://sentiwiki.copernicus.eu/web/s2-processing) is used only to reject scenes with missing, saturated, or defective pixels in the 51.2 km square. If no newer complete scene is available, the previous wallpaper stays in place.
 
 ## Install
 

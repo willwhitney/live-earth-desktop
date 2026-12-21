@@ -1,6 +1,6 @@
 # Live Earth Desktop
 
-A small Swift command-line tool that sets your Mac wallpaper to satellite imagery. Choose **GOES-East** for the Americas, **GOES-West** for the Pacific, **GOES West Coast** or **GOES California** for regional weather, or **Sentinel-2** for a closer view of San Francisco Bay or the Monterey Peninsula. All seven presets have enough source detail for a 5120 × 2880 Studio Display XDR.
+A small Swift command-line tool that sets your Mac wallpaper to satellite imagery. Choose **GOES-East** for the Americas, **GOES-West** for the Pacific, **GOES West Coast** or **GOES California** for regional weather, or **Sentinel-2** for a closer view of San Francisco Bay or the Monterey Peninsula. All presets have enough source detail for a 5120 × 2880 Studio Display XDR.
 
 ![GOES-East wallpaper rendered by Live Earth Desktop](goes-east-preview.jpg)
 
@@ -18,6 +18,27 @@ swift run -c release live-earth preview --source goes-west
 
 This writes or replaces `live-earth-preview.jpg` using the main display's proportions and a minimum long edge of 5120 pixels. To preview at a specific size without the menu bar inset, use `--size 5120x2880 --output pacific.jpg`. The West Coast and California crops have fixed dimensions.
 
+## GOES True Color
+
+Add `-truecolor` to any GOES preset to see the sunlit Earth without borders, city lights, or nighttime infrared imagery. The night side is dark. A regional view can turn almost entirely black overnight.
+
+![GOES-East daylight composite over the Americas](goes-east-truecolor-preview.jpg)
+
+![GOES-West daylight composite as the sun sets over California](goes-west-california-truecolor-preview.jpg)
+
+GOES imagery from NOAA via [CIRA SLIDER](https://slider.cira.colostate.edu/). Both examples show December 20, 2026, Pacific time.
+
+```sh
+swift run -c release live-earth preview --source goes-east-truecolor --output americas.jpg
+swift run -c release live-earth preview --source goes-west-truecolor --output pacific.jpg
+swift run -c release live-earth preview --source goes-west-coast-truecolor --output coast.png
+swift run -c release live-earth preview --source goes-west-california-truecolor --output california.png
+```
+
+Live Earth finds the newest scan shared by the blue, red, and near-infrared bands. GOES has no green sensor, so the renderer estimates green using [Unidata’s True Color weights](https://unidata.github.io/python-gallery/examples/mapping_GOES16_TrueColor.html) on CIRA’s display-ready imagery.
+
+The globe uses a 5424 × 5424 grid. The two regional views keep the same framing as the GeoColor crops and use the red band at its native 21,696 × 21,696 resolution. The renderer aligns the coarser blue and near-infrared bands to that grid. Each new scan requires multiple tile downloads and can use tens of megabytes. Unchanged scans reuse the saved wallpaper.
+
 ## San Francisco with automatic switching
 
 Use `sf-best` for a close view of San Francisco after a recent Sentinel-2 pass and a live regional view between passes.
@@ -29,6 +50,12 @@ swift run -c release live-earth install --source sf-best
 ```
 
 The installed preset checks every ten minutes. It uses `sentinel` when a complete San Francisco scene was captured within the past 24 hours, regardless of cloud cover. The window starts at satellite capture time. Downloading or reusing an image doesn’t reset it. If Sentinel is unavailable, a cached qualifying image can still be used until it expires. Otherwise the preset uses `goes-west-california`.
+
+For the same 24-hour rule with a daylight-only California fallback, use `sf-best-truecolor`. The Sentinel rendering stays the same.
+
+```sh
+swift run -c release live-earth install --source sf-best-truecolor
+```
 
 The preview prints which source it selected and always writes a 5120 × 2880 PNG. Desktop updates use the selected preset’s usual framing on each display.
 
@@ -144,7 +171,7 @@ This stops the agent and removes its plist and installed executable. The last wa
 
 ## How it works
 
-- The two full-globe presets downsample NOAA's 10,848 × 10,848 GeoColor JPEG for the display. This version places a small timestamp in the black margin and leaves the entire globe visible. Conditional requests avoid downloading the same frame twice. New frames can be 10–20 MB each, so continuous use can consume several GB per day.
+- The two GeoColor full-globe presets downsample NOAA's 10,848 × 10,848 GeoColor JPEG for the display. This version places a small timestamp in the black margin and leaves the entire globe visible. Conditional requests avoid downloading the same frame twice. New frames can be 10–20 MB each, so continuous use can consume several GB per day.
 - ImageIO and Core Graphics fit the globe into a black canvas for each distinct screen layout, accounting for the top menu bar and display cutout. A failed download or invalid image leaves the desktop unchanged.
 - Each automatic render preserves the display aspect ratio and menu bar proportions. The West Coast preset always uses its native crop.
 - Settings and images live in `~/Library/Application Support/LiveEarth/`. The tool retains the current and previous renders after a successful refresh. Look in `errors.log` there if the wallpaper stops updating.

@@ -18,7 +18,7 @@ extension Source {
     now: Date = Date(), cached: (Source) throws -> Validators? = { _ in nil },
     fetch: (ImageRequest) async throws -> Frame?
   ) async throws -> (source: Source, frame: Frame?) {
-    if self == .sfBest {
+    if sfFallback != nil {
       let window = now.addingTimeInterval(-24 * 60 * 60)...now
       func recent(_ validators: Validators) -> Bool {
         guard let date = validators.captured.flatMap(Sentinel.captureDate) else { return false }
@@ -36,7 +36,7 @@ extension Source {
       }
       if previous != nil { return (.sentinel, nil) }
     }
-    let source: Source = self == .sfBest ? .california : self
+    let source = sfFallback ?? self
     let request = try ImageRequest(source: source, previous: cached(source))
     return (source, try await fetch(request))
   }

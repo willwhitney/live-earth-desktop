@@ -15,6 +15,8 @@ struct Command {
     GOES sources: goes-east (default), goes-west, goes-west-coast, goes-west-california
     sf-best uses San Francisco Sentinel-2 imagery captured in the last 24 hours,
     otherwise goes-west-california. It checks every ten minutes.
+    Append -truecolor to any GOES source or sf-best to use sunlight-only GOES
+    imagery with a dark night side. Example: goes-west-truecolor.
     sentinel covers San Francisco. sentinel-monterey covers Pacific Grove and Monterey.
     goes-west-coast (6804x4419) and goes-west-california (5120x2880) save a
     native crop as live-earth-preview.png. sf-best previews are 5120x2880 PNGs.
@@ -48,7 +50,7 @@ struct Command {
       case "--source" where [.preview, .install, .update].contains(action):
         guard let source = Source(rawValue: value) else {
           throw LiveEarthError(
-            "Choose goes-east, goes-west, goes-west-coast, goes-west-california, sf-best, sentinel or sentinel-monterey."
+            "Choose one of " + Source.allCases.map(\.rawValue).joined(separator: ", ") + "."
           )
         }
         self.source = source
@@ -65,7 +67,7 @@ struct Command {
       }
     }
     if action == .preview {
-      let previewSource: Source = source == .sfBest ? .california : source
+      let previewSource = source.sfFallback ?? source
       if let fixed = try previewSource.fixedLayout() {
         guard layout == nil || layout == fixed else {
           throw LiveEarthError(
@@ -123,8 +125,11 @@ struct Command {
         frame: frame, source: selected, maximumSide: Int(size.globeRect.width))
       try renderer.render(size, as: source.outputExtension == "png" ? .png : .jpeg).write(
         to: output, options: .atomic)
-      if source == .sfBest { print("Selected \(selected.rawValue)") }
-      if let captured = frame.validators.captured { print("Sentinel-2 capture: \(captured)") }
+      if source.sfFallback != nil { print("Selected \(selected.rawValue)") }
+      if let captured = frame.validators.captured {
+        let name = selected.trueColor.map { "GOES-\($0.satellite)" } ?? "Sentinel-2"
+        print("\(name) capture: \(captured)")
+      }
       print("Saved \(source.rawValue) preview to \(output.path) (\(size.width)x\(size.height))")
     }
   }

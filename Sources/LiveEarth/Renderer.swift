@@ -60,7 +60,11 @@ struct Renderer {
   private let framing: Framing
 
   init(frame: Frame, source: Source, maximumSide: Int) throws {
-    if let region = source.sentinelRegion {
+    if let trueColor = source.trueColor {
+      try self.init(
+        rgb: frame.data, width: Int(trueColor.bounds.width), height: Int(trueColor.bounds.height),
+        framing: source.crop == nil ? .globe : .nativeCrop)
+    } else if let region = source.sentinelRegion {
       try self.init(rgb: frame.data, width: SentinelRaster.Band.reflectance.width, region: region)
     } else {
       try self.init(jpeg: frame.data, maximumSide: maximumSide, crop: source.crop)
@@ -68,16 +72,20 @@ struct Renderer {
   }
 
   init(rgb: Data, width: Int, region: Sentinel.Region = .sanFrancisco) throws {
-    guard rgb.count == width * width * 3,
+    try self.init(rgb: rgb, width: width, height: width, framing: .fill(region))
+  }
+
+  private init(rgb: Data, width: Int, height: Int, framing: Framing) throws {
+    guard rgb.count == width * height * 3,
       let provider = CGDataProvider(data: rgb as CFData),
       let image = CGImage(
-        width: width, height: width, bitsPerComponent: 8, bitsPerPixel: 24,
+        width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 24,
         bytesPerRow: width * 3, space: CGColorSpace(name: CGColorSpace.sRGB)!,
         bitmapInfo: [], provider: provider, decode: nil, shouldInterpolate: true,
         intent: .defaultIntent)
-    else { throw LiveEarthError("Invalid Sentinel-2 true-color image.") }
+    else { throw LiveEarthError("Invalid RGB image.") }
     self.image = image
-    framing = .fill(region)
+    self.framing = framing
   }
 
   init(jpeg: Data, maximumSide: Int, crop: CGRect? = nil) throws {

@@ -1,95 +1,79 @@
 # Live Earth Desktop
 
-A small Swift command-line tool that sets your Mac wallpaper to satellite imagery. Choose **GOES-East** for the Americas, **GOES-West** for the Pacific, **GOES West Coast** or **GOES California** for regional weather, or **Sentinel-2** for a closer view of San Francisco Bay or the Monterey Peninsula. All presets have enough source detail for a 5120 × 2880 Studio Display XDR.
+Set your Mac wallpaper to a live view of Earth from GOES or a close-up of San Francisco or Monterey from Sentinel-2. All 12 presets support 5K displays. The updater runs on a schedule, applies the wallpaper across desktop Spaces, then exits.
 
-![GOES-East wallpaper rendered by Live Earth Desktop](goes-east-preview.jpg)
+[Quick start](#quick-start) · [GOES gallery](#goes-gallery) · [San Francisco auto-switching](#san-francisco-auto-switching) · [Sentinel-2](#sentinel-2) · [Install](#install) · [Uninstall](#uninstall)
 
-GeoColor imagery by CIRA/NOAA. [GOES-East](https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G19) and [GOES-West](https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G18) combine daylight imagery with infrared observations at night. City lights come from a static reference layer. Publication can lag capture by several minutes.
+## Quick start
 
-## Try it
+Build with Swift 6 on macOS 13 or later. Run these commands from the repository in your normal macOS login session. No third-party packages or API keys are required.
 
-Requires macOS 13 or later and a Swift 6 toolchain to build. Run these commands from the repository in your normal macOS login session. No third-party packages are required.
-
-Preview the Pacific view without changing your wallpaper or installing anything.
+Try a preview first. This saves an image without changing your wallpaper.
 
 ```sh
-swift run -c release live-earth preview --source goes-west
+swift run -c release live-earth preview --source goes-west-truecolor --output pacific.jpg
 ```
 
-This writes or replaces `live-earth-preview.jpg` using the main display's proportions and a minimum long edge of 5120 pixels. To preview at a specific size without the menu bar inset, use `--size 5120x2880 --output pacific.jpg`. The West Coast and California crops have fixed dimensions.
-
-## GOES True Color
-
-Add `-truecolor` to any GOES preset to see the sunlit Earth without borders, city lights, or nighttime infrared imagery. The night side is dark. A regional view can turn almost entirely black overnight.
-
-![GOES-East daylight composite over the Americas](goes-east-truecolor-preview.jpg)
-
-![GOES-West daylight composite as the sun sets over California](goes-west-california-truecolor-preview.jpg)
-
-GOES imagery from NOAA via [CIRA SLIDER](https://slider.cira.colostate.edu/). Both examples show December 20, 2026, Pacific time.
+Use `update` to change your wallpaper once, or `install` to keep it refreshed automatically. Replace the name after `--source` with any preset below. Omitting `--source` selects `goes-east`.
 
 ```sh
-swift run -c release live-earth preview --source goes-east-truecolor --output americas.jpg
-swift run -c release live-earth preview --source goes-west-truecolor --output pacific.jpg
+swift run -c release live-earth update --source goes-west-truecolor
+swift run -c release live-earth install --source goes-west-truecolor
+```
+
+## GOES gallery
+
+Choose **GeoColor** to see cloud cover around the clock. At night it combines current infrared observations with a static layer of city lights. Choose **True Color** for reflected sunlight only, without map lines, city lights, or a nighttime infrared layer. **The California and West Coast True Color views can go completely black after sunset.**
+
+| GeoColor | True Color |
+| --- | --- |
+| ![Americas with nighttime city lights](goes-east-preview.jpg)<br>`goes-east` | ![Sunlit Americas with a dark night side](goes-east-truecolor-preview.jpg)<br>`goes-east-truecolor` |
+| ![Pacific with nighttime clouds](goes-west-preview.jpg)<br>`goes-west` | ![Crescent of daylight over the Pacific](goes-west-truecolor-preview.jpg)<br>`goes-west-truecolor` |
+| ![West Coast with nighttime infrared clouds](goes-west-coast-preview.jpg)<br>`goes-west-coast` | ![West Coast in daylight](goes-west-coast-truecolor-preview.jpg)<br>`goes-west-coast-truecolor` |
+| ![California and the eastern Pacific in GeoColor](goes-west-california-preview.jpg)<br>`goes-west-california` | ![Sunset over California and the eastern Pacific](goes-west-california-truecolor-preview.jpg)<br>`goes-west-california-truecolor` |
+
+Images show different scans. GeoColor imagery by CIRA/NOAA from [GOES-East](https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G19) and [GOES-West](https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G18). True Color examples use NOAA imagery from [CIRA SLIDER](https://slider.cira.colostate.edu/) on December 20, 2026, Pacific time.
+
+### Framing and file formats
+
+| View | Preview | Framing |
+| --- | --- | --- |
+| GOES-East and GOES-West globes | JPEG | The whole disk fits below the menu bar on a black background. |
+| West Coast | 6804 × 4419 PNG | Centered slightly southwest of San Francisco to keep Earth in all four corners. |
+| California | 5120 × 2880 PNG | Centered on San Francisco, with one image pixel per display pixel on a 5K screen. |
+
+Globe previews use the main display’s proportions and a minimum long edge of 5120 pixels. Use `--size 5120x2880` for a specific size without the menu bar inset. Each regional preset shares one fixed-size PNG across displays. macOS scales it to fill each screen and may clip the edges. Omit `--size` for those presets. On a 3024 × 1964 laptop, the California crop gives roughly the same view as zooming out 1.5× from native resolution.
+
+```sh
+swift run -c release live-earth preview --source goes-east-truecolor --size 5120x2880 --output americas.jpg
 swift run -c release live-earth preview --source goes-west-coast-truecolor --output coast.png
 swift run -c release live-earth preview --source goes-west-california-truecolor --output california.png
 ```
 
-Live Earth finds the newest scan shared by the blue, red, and near-infrared bands. GOES has no green sensor, so the renderer estimates green using [Unidata’s True Color weights](https://unidata.github.io/python-gallery/examples/mapping_GOES16_TrueColor.html) on CIRA’s display-ready imagery.
+Without `--output`, previews write or replace `live-earth-preview.jpg` or `live-earth-preview.png` in the current directory.
 
-The globe uses a 5424 × 5424 grid. The two regional views keep the same framing as the GeoColor crops and use the red band at its native 21,696 × 21,696 resolution. The renderer aligns the coarser blue and near-infrared bands to that grid. Each new scan requires multiple tile downloads and can use tens of megabytes. Unchanged scans reuse the saved wallpaper.
+## San Francisco auto-switching
 
-## San Francisco with automatic switching
+Both presets check every ten minutes. They show the latest complete San Francisco Sentinel-2 scene for 24 hours after the satellite captured it, regardless of cloud cover. Downloading the scene again doesn’t reset the clock. If the catalog is unavailable, a cached scene can still be used until it expires.
 
-Use `sf-best` for a close view of San Francisco after a recent Sentinel-2 pass and a live regional view between passes.
+| Preset | When no Sentinel scene is fresh enough | At night during fallback |
+| --- | --- | --- |
+| `sf-best` | `goes-west-california` | Infrared clouds and city lights |
+| `sf-best-truecolor` | `goes-west-california-truecolor` | Dark until daylight returns |
 
-```sh
-swift run -c release live-earth preview --source sf-best --output sf-best.png
-swift run -c release live-earth update --source sf-best
-swift run -c release live-earth install --source sf-best
-```
-
-The installed preset checks every ten minutes. It uses `sentinel` when a complete San Francisco scene was captured within the past 24 hours, regardless of cloud cover. The window starts at satellite capture time. Downloading or reusing an image doesn’t reset it. If Sentinel is unavailable, a cached qualifying image can still be used until it expires. Otherwise the preset uses `goes-west-california`.
-
-For the same 24-hour rule with a daylight-only California fallback, use `sf-best-truecolor`. The Sentinel rendering stays the same.
+A Sentinel scene stays visible after sunset until the 24-hour window ends. To use the daylight-only fallback between passes, choose the command you need.
 
 ```sh
+swift run -c release live-earth preview --source sf-best-truecolor --output sf-best-truecolor.png
+swift run -c release live-earth update --source sf-best-truecolor
 swift run -c release live-earth install --source sf-best-truecolor
 ```
 
-The preview prints which source it selected and always writes a 5120 × 2880 PNG. Desktop updates use the selected preset’s usual framing on each display.
-
-## GOES-West at native resolution
-
-### California
-
-![California and the eastern Pacific from GOES-West](goes-west-california-preview.jpg)
-
-GeoColor imagery by CIRA/NOAA. This **5120 × 2880** crop is centered on San Francisco. It maps one source pixel to one display pixel on a 5K screen. On a 3024 × 1964 laptop, Fill Screen clips the sides for approximately the same view as a 1.5× zoom out from native resolution.
+The preview prints the selected source and saves a 5120 × 2880 PNG. Desktop updates use the selected source’s usual framing. To switch back to GeoColor between Sentinel passes, run
 
 ```sh
-swift run -c release live-earth preview --source goes-west-california
-swift run -c release live-earth update --source goes-west-california
-swift run -c release live-earth install --source goes-west-california
+swift run -c release live-earth install --source sf-best
 ```
-
-### West Coast
-
-```sh
-swift run -c release live-earth preview --source goes-west-coast
-swift run -c release live-earth update --source goes-west-coast
-swift run -c release live-earth install --source goes-west-coast
-```
-
-This wider **6804 × 4419** crop is centered slightly southwest of San Francisco to keep Earth in all four corners.
-
-### How the crops work
-
-Both presets use NOAA's [21,696 × 21,696 GOES-West GeoColor JPEG](https://cdn.star.nesdis.noaa.gov/GOES18/ABI/FD/GEOCOLOR/21696x21696.jpg). Measured from the upper left, California starts at pixel (10,709, 1,990) and West Coast at (9,580, 1,694). Downloads can exceed 50 MB per frame.
-
-The preview writes `live-earth-preview.png`. Use `update` for a one-time wallpaper change or `install` to refresh every ten minutes.
-
-The tool saves the decoded pixels directly as a lossless PNG without resizing, padding, or JPEG recompression. All screens share that file. macOS scales it to fill each screen and may clip the edges on displays with a different aspect ratio. Omit `--size` and use a `.png` filename for custom output.
 
 ## Sentinel-2
 
@@ -119,15 +103,15 @@ swift run -c release live-earth install --source sentinel-monterey
 
 ### How the views are rendered
 
-Both Sentinel presets and the Sentinel view in `sf-best` use the 16-bit Level-2A surface reflectance bands for red (B04), green (B03), and blue (B02). The renderer follows [Copernicus Browser’s optimized True Color algorithm](https://custom-scripts.sentinel-hub.com/sentinel-2/l2a_optimized/). It compresses bright highlights before converting to 8-bit sRGB, preserving detail in clouds that can appear solid white in the pre-rendered true-color image.
+All four presets that show Sentinel imagery use the 16-bit Level-2A surface reflectance bands for red (B04), green (B03), and blue (B02). The renderer follows [Copernicus Browser’s optimized True Color algorithm](https://custom-scripts.sentinel-hub.com/sentinel-2/l2a_optimized/). It compresses bright highlights before converting to 8-bit sRGB, preserving detail in clouds that can appear solid white in the pre-rendered true-color image.
 
 Only the required sections of each band and the classification mask are downloaded. Fetching three bands uses more bandwidth for each new scene. Unchanged scenes reuse the existing wallpaper.
 
 ### How the views update
 
-For either preset, `preview` saves an image and prints the capture time in UTC, `update` changes the wallpaper once, and `install` enables automatic updates. No account or API key is needed.
+For `sentinel` and `sentinel-monterey`, `preview` saves a JPEG and prints the capture time in UTC.
 
-Each view starts with a 51.2 km square at 10 meters per pixel, providing 5120 × 5120 native pixels. A landscape Studio Display XDR shows 51.2 × 28.8 km. The tool checks Earth Search every six hours. Actual passes are typically several days apart.
+Each view starts with a 51.2 km square at 10 meters per pixel, providing 5120 × 5120 native pixels. A landscape Studio Display XDR shows 51.2 × 28.8 km. The two dedicated Sentinel presets check Earth Search every six hours. Actual passes are typically several days apart.
 
 The tool checks the latest catalog results, newest first, requesting 12 scenes for San Francisco (tile `10SEG`) or 24 for Monterey (two tiles per pass). It uses the newest complete scene, even if clouds cover the entire view. The [Sentinel-2 classification mask](https://sentiwiki.copernicus.eu/web/s2-processing) is used only to reject scenes with missing, saturated, or defective pixels in the 51.2 km square. If no newer complete scene is available, the previous wallpaper stays in place.
 
@@ -139,19 +123,17 @@ To start automatic updates with the Americas view, run
 swift run -c release live-earth install
 ```
 
-To switch to the Pacific or update the installed binary after changing the code, repeat the install command with your desired source.
+The installed copy runs independently of this checkout. Run `install` again to switch presets or pick up code changes. It replaces the existing job and installed copy. For example, to switch to the Pacific with nighttime cloud cover, run
 
 ```sh
 swift run -c release live-earth install --source goes-west
 ```
 
-Installation registers a per-user LaunchAgent with macOS. It runs the updater immediately, at login, and every ten minutes for GOES and `sf-best`, or at midnight, 6 am, noon and 6 pm local time for Sentinel-2. If the Mac sleeps through a scheduled check, macOS runs it once on wake.
+Installation registers a per-user LaunchAgent with macOS. It runs the updater immediately, at login, and every ten minutes for all GOES and auto-switching presets. The two dedicated Sentinel presets run immediately, at login, and at midnight, 6 am, noon and 6 pm local time. If the Mac sleeps through a scheduled check, macOS runs it once on wake.
 
 Each run updates every regular desktop Space on each connected display, including inactive desktops, then exits. Live Earth also updates the leftmost Space if it contains a full-screen app. This lets macOS refresh the display and system wallpaper defaults, which can affect the Lock Screen. Other full-screen apps are skipped. You don’t need to enable **Show on all Spaces**.
 
 Live Earth loads two private macOS frameworks, SkyLight and WallpaperServices, at runtime. If macOS changes these interfaces or a display’s Spaces can’t be updated, Live Earth falls back to the public AppKit API for the visible desktop on that display. No process watches for Space changes or restarts WallpaperAgent. New desktops and newly connected displays pick up the wallpaper on the next successful update, even when the satellite image is unchanged.
-
-The installed copy runs independently of this checkout. Run `install` again with your chosen source to pick up changes to the code.
 
 To change the wallpaper just once without changing the schedule, run
 
@@ -159,7 +141,7 @@ To change the wallpaper just once without changing the schedule, run
 swift run -c release live-earth update --source goes-east
 ```
 
-The default for each command is `goes-east`. An installed agent will return to its configured source at the next scheduled update.
+An installed agent will return to its configured source at the next scheduled update.
 
 ## Uninstall
 
@@ -171,9 +153,10 @@ This stops the agent and removes its plist and installed executable. The last wa
 
 ## How it works
 
+- For True Color, Live Earth finds the newest scan shared by GOES bands 1 (blue), 2 (red), and 3 (near-infrared). GOES has no green sensor, so the renderer estimates green using [Unidata’s True Color weights](https://unidata.github.io/python-gallery/examples/mapping_GOES16_TrueColor.html) on CIRA’s display-ready imagery. The globe uses a 5424 × 5424 grid. Regional views align the coarser blue and near-infrared bands to the native 21,696 × 21,696 red grid. Each new scan can use tens of megabytes. Unchanged scans reuse the saved wallpaper.
+- Both regional views use the same crop coordinates in either color mode. Measured from the upper left, California starts at pixel (10,709, 1,990) and West Coast at (9,580, 1,694). GeoColor crops come directly from [NOAA’s full-resolution JPEG](https://cdn.star.nesdis.noaa.gov/GOES18/ABI/FD/GEOCOLOR/21696x21696.jpg) without resizing, padding, or JPEG recompression. Downloads can exceed 50 MB per frame.
 - The two GeoColor full-globe presets downsample NOAA's 10,848 × 10,848 GeoColor JPEG for the display. This version places a small timestamp in the black margin and leaves the entire globe visible. Conditional requests avoid downloading the same frame twice. New frames can be 10–20 MB each, so continuous use can consume several GB per day.
 - ImageIO and Core Graphics fit the globe into a black canvas for each distinct screen layout, accounting for the top menu bar and display cutout. A failed download or invalid image leaves the desktop unchanged.
-- Each automatic render preserves the display aspect ratio and menu bar proportions. The West Coast preset always uses its native crop.
 - Settings and images live in `~/Library/Application Support/LiveEarth/`. The tool retains the current and previous renders after a successful refresh. Look in `errors.log` there if the wallpaper stops updating.
 - The agent is `~/Library/LaunchAgents/com.live-earth-desktop.update.plist`. Check its status with `launchctl print "gui/$(id -u)/com.live-earth-desktop.update"`.
 
@@ -184,7 +167,7 @@ swift test
 LIVE_EARTH_NETWORK_TESTS=1 swift test
 ```
 
-The second command also downloads live NOAA and Sentinel-2 imagery, compares both GOES-West crops with source pixels, and checks that unchanged images are reused. Tests use temporary directories and stand-ins for launchctl and wallpaper changes.
+The second command downloads live imagery from NOAA, CIRA, and Earth Search. It checks the True Color composite, compares both GOES-West GeoColor crops with source pixels, and verifies that unchanged images are reused. Tests use temporary directories and stand-ins for launchctl and wallpaper changes.
 
 ## Earlier versions
 

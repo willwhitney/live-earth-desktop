@@ -25,14 +25,16 @@ swift run -c release live-earth install --source goes-west-truecolor
 
 Choose **GeoColor** to see cloud cover around the clock. At night it combines current infrared observations with a static layer of city lights. Choose **True Color** for reflected sunlight only, without map lines, city lights, or a nighttime infrared layer. **The California and West Coast True Color views can go completely black after sunset.**
 
+All eight views show the same scan time, **December 21, 2026 at 4:30 p.m. PST** (December 22 at 00:30 UTC). Each pair uses identical framing.
+
 | GeoColor | True Color |
 | --- | --- |
-| ![Americas with nighttime city lights](goes-east-preview.jpg)<br>`goes-east` | ![Sunlit Americas with a dark night side](goes-east-truecolor-preview.jpg)<br>`goes-east-truecolor` |
-| ![Pacific with nighttime clouds](goes-west-preview.jpg)<br>`goes-west` | ![Crescent of daylight over the Pacific](goes-west-truecolor-preview.jpg)<br>`goes-west-truecolor` |
-| ![West Coast with nighttime infrared clouds](goes-west-coast-preview.jpg)<br>`goes-west-coast` | ![West Coast in daylight](goes-west-coast-truecolor-preview.jpg)<br>`goes-west-coast-truecolor` |
+| ![City lights and infrared clouds over the Americas](goes-east-preview.jpg)<br>`goes-east` | ![A crescent of daylight west of the Americas](goes-east-truecolor-preview.jpg)<br>`goes-east-truecolor` |
+| ![Pacific Ocean with city lights along the West Coast](goes-west-preview.jpg)<br>`goes-west` | ![Sunlit Pacific with night falling over North America](goes-west-truecolor-preview.jpg)<br>`goes-west-truecolor` |
+| ![West Coast with nighttime infrared clouds](goes-west-coast-preview.jpg)<br>`goes-west-coast` | ![Sunset along the West Coast](goes-west-coast-truecolor-preview.jpg)<br>`goes-west-coast-truecolor` |
 | ![California and the eastern Pacific in GeoColor](goes-west-california-preview.jpg)<br>`goes-west-california` | ![Sunset over California and the eastern Pacific](goes-west-california-truecolor-preview.jpg)<br>`goes-west-california-truecolor` |
 
-Images show different scans. GeoColor imagery by CIRA/NOAA from [GOES-East](https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G19) and [GOES-West](https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G18). True Color examples use NOAA imagery from [CIRA SLIDER](https://slider.cira.colostate.edu/) on December 20, 2026, Pacific time.
+GeoColor imagery by CIRA/NOAA from [GOES-East](https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G19) and [GOES-West](https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G18). True Color examples use NOAA imagery from [CIRA SLIDER](https://slider.cira.colostate.edu/).
 
 ### Framing and file formats
 
